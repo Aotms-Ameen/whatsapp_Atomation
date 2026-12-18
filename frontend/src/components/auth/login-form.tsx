@@ -17,6 +17,10 @@ import {
   friendly,
   nextPath,
 } from "@/components/auth/form-bits";
+import {
+  GOOGLE_TAB_NOTICE,
+  startGoogleSignIn,
+} from "@/components/auth/google-sign-in";
 import { invalidateWorkspaceRole } from "@/lib/api/workspace";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -194,13 +198,14 @@ export function LoginForm({
 
     // On success the browser navigates away, so `pending` intentionally stays
     // set — clearing it would flash the idle button during the redirect.
-    const { error: oauthError } = await createClient().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo },
-    });
+    // Framed inside whatsapp.aotms.com, Google opens in a new tab instead.
+    const result = await startGoogleSignIn(redirectTo, nextPath());
 
-    if (oauthError) {
-      setError(friendly(oauthError.message));
+    if (result.kind === "error") {
+      setError(friendly(result.message));
+      setPending(null);
+    } else if (result.kind === "opened-tab") {
+      setNotice(GOOGLE_TAB_NOTICE);
       setPending(null);
     }
   }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { site } from "@/config/site";
+import { EMBED_BOOT_SCRIPT } from "@/lib/embed";
 import "@/styles/globals.css";
 
 const geistSans = Geist({
@@ -40,7 +41,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      // The boot script below may add `data-embed` before React hydrates.
+      suppressHydrationWarning
     >
+      <head>
+        {/* Marks a framed page (inside whatsapp.aotms.com) before the first
+            paint, so the workspace chrome never flashes in the frame. */}
+        <script dangerouslySetInnerHTML={{ __html: EMBED_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

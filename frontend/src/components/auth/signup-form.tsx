@@ -17,6 +17,10 @@ import {
   friendly,
   nextPath,
 } from "@/components/auth/form-bits";
+import {
+  GOOGLE_TAB_NOTICE,
+  startGoogleSignIn,
+} from "@/components/auth/google-sign-in";
 import { passwordProblem, passwordScore } from "@/lib/auth/password";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -45,6 +49,7 @@ export function SignupForm({ next = null }: { next?: string | null }) {
     null,
   );
   const [error, setError] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
 
   const busy = pending !== null;
   const score = passwordScore(password);
@@ -115,20 +120,23 @@ export function SignupForm({ next = null }: { next?: string | null }) {
 
   async function continueWithGoogle() {
     setError(null);
+    setNotice(null);
     setPending("google");
 
-    const { error: oauthError } = await createClient().auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-          nextPath(),
-        )}`,
-      },
-    });
+    // On success the browser leaves the page. Framed inside whatsapp.aotms.com,
+    // Google opens in a new tab instead and this screen waits for the return.
+    const result = await startGoogleSignIn(
+      `${window.location.origin}/auth/callback?next=${encodeURIComponent(
+        nextPath(),
+      )}`,
+      nextPath(),
+    );
 
-    // On success the browser leaves the page; only a failure needs a reset.
-    if (oauthError) {
-      setError(friendly(oauthError.message));
+    if (result.kind === "error") {
+      setError(friendly(result.message));
+      setPending(null);
+    } else if (result.kind === "opened-tab") {
+      setNotice(GOOGLE_TAB_NOTICE);
       setPending(null);
     }
   }
@@ -226,7 +234,7 @@ export function SignupForm({ next = null }: { next?: string | null }) {
           />
         </FieldShell>
 
-        <FormMessages error={error} notice={null} />
+        <FormMessages error={error} notice={notice} />
 
         <button
           aria-busy={pending === "create" || undefined}

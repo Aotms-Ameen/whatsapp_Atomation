@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,6 +20,7 @@ import {
 import { site } from "@/config/site";
 import { moduleForPath } from "@/config/workspace-nav";
 import type { SessionUser } from "@/lib/auth/types";
+import { EmbedBridge } from "./embed-bridge";
 import { SidebarNav } from "./sidebar-nav";
 import { WorkspaceTopBar } from "./top-bar";
 
@@ -70,8 +71,19 @@ function WorkspaceChrome({
     routeModule !== null && modules !== null && !modules.includes(routeModule);
 
   return (
-    <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className="hidden border-r border-border bg-background lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+    <div
+      data-embed-root
+      className="min-h-dvh bg-background lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]"
+    >
+      {/* Inside whatsapp.aotms.com the frame's parent owns the menu: the
+          sidebar and top bar carry `data-embed-chrome` and are hidden there
+          (see globals.css). */}
+      <Suspense fallback={null}>
+        <EmbedBridge />
+      </Suspense>
+      <aside
+        data-embed-chrome
+        className="hidden border-r border-border bg-background lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <SidebarBrand />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <SidebarNav modules={modules} />
@@ -80,7 +92,9 @@ function WorkspaceChrome({
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <WorkspaceTopBar user={user} onOpenNav={() => setNavOpen(true)} />
+        <div data-embed-chrome>
+          <WorkspaceTopBar user={user} onOpenNav={() => setNavOpen(true)} />
+        </div>
         {/* 104rem rather than 86rem: the data screens (inbox, contacts,
             campaigns, analytics) were capped well inside a wide monitor and
             lost a fifth of the window to margin. Prose pages keep their own

@@ -29,7 +29,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(213,54,12,0.06),transparent_70%)]"
       />
 
+      {/* Hidden inside whatsapp.aotms.com, where the frame has no site to go back to. */}
       <Link
+        data-embed-chrome
         className="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-secondary hover:text-foreground sm:left-6 sm:top-6"
         href="/"
       >
