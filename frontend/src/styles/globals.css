@@ -739,3 +739,17 @@
     color: var(--foreground);
   }
 }
+
+/**
+ * Embedded mode: the workspace framed inside the AOTMS WhatsApp app
+ * (whatsapp.aotms.com). `data-embed` is set on <html> by the boot script in
+ * the root layout before the first paint; the parent app draws the menu, so
+ * the sidebar and top bar step aside and the page takes the full frame.
+ */
+html[data-embed] [data-embed-chrome] {
+  display: none !important;
+}
+
+html[data-embed] [data-embed-root] {
+  display: block !important;
+}
