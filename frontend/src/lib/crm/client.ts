@@ -21,6 +21,8 @@ export class CrmRequestError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The CRM's error body, for screens that read more than the message. */
+    readonly data: Record<string, unknown> | null = null,
   ) {
     super(message);
   }
@@ -68,7 +70,7 @@ export async function crmRequest<T>(
       (typeof data?.message === "string" && data.message) ||
       (typeof data?.detail === "string" && data.detail) ||
       `The CRM answered ${response.status}.`;
-    throw new CrmRequestError(message, response.status);
+    throw new CrmRequestError(message, response.status, data);
   }
   return data as T;
 }
