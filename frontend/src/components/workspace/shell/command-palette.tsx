@@ -45,14 +45,17 @@ export function CommandPalette({
 
 function PaletteBody({ onDone }: { onDone: () => void }) {
   const router = useRouter();
-  const { modules } = useAccess();
+  const { modules, crmLinked } = useAccess();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
 
   // Only what the role may open: the palette is a shortcut, not a back door.
   const destinations = useMemo(
-    () => (modules === null ? workspaceNavItems : navItemsForModules(modules)),
-    [modules],
+    () =>
+      modules === null
+        ? workspaceNavItems.filter((item) => !item.crmOnly)
+        : navItemsForModules(modules, crmLinked),
+    [modules, crmLinked],
   );
 
   const results = useMemo(() => {

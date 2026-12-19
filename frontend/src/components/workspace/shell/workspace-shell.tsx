@@ -59,7 +59,7 @@ function WorkspaceChrome({
 }) {
   const [navOpen, setNavOpen] = useState(false);
   const pathname = usePathname();
-  const { modules, failed } = useAccess();
+  const { modules, crmLinked, failed } = useAccess();
 
   // The nav waits for the answer; the page does too, so a module the owner
   // switched off is never mounted and never fires a request it would lose.
@@ -102,7 +102,7 @@ function WorkspaceChrome({
       >
         <SidebarBrand />
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <SidebarNav modules={modules} />
+          <SidebarNav crmLinked={crmLinked} modules={modules} />
         </div>
         <SidebarFooter />
       </aside>
@@ -141,6 +141,7 @@ function WorkspaceChrome({
             <SidebarBrand />
             <div className="min-h-0 flex-1 overflow-y-auto">
               <SidebarNav
+                crmLinked={crmLinked}
                 modules={modules}
                 onNavigate={() => setNavOpen(false)}
               />

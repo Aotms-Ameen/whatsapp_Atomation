@@ -61,9 +61,12 @@ function dotFor(
  */
 export function SidebarNav({
   modules,
+  crmLinked = false,
   onNavigate,
 }: {
   modules: readonly ModuleKey[] | null;
+  /** AOTMS's own workspace: adds the "AOTMS CRM" group. */
+  crmLinked?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -72,7 +75,7 @@ export function SidebarNav({
 
   if (modules === null) return <NavSkeleton />;
 
-  const groups = navForModules(modules);
+  const groups = navForModules(modules, crmLinked);
 
   if (groups.length === 0) {
     return (
