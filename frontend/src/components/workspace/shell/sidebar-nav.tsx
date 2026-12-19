@@ -83,7 +83,7 @@ export function SidebarNav({
   }
 
   return (
-    <nav aria-label="Workspace" className="px-2.5 pb-4">
+    <nav aria-label="Workspace" className="px-3 pb-4">
       {groups.map((group) => {
         const groupActive = group.items.some((item) =>
           isNavItemActive(item.href, pathname),
@@ -102,20 +102,24 @@ export function SidebarNav({
           >
             <CollapsibleTrigger
               className={cn(
-                "group/nav flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold tracking-[0.1em] text-muted-foreground uppercase transition-colors",
-                "hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40",
+                "group/nav flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground/85 uppercase",
+                "transition-[background-color,background-image,color,box-shadow] duration-200 ease-out hover:nav-hover hover:text-foreground motion-reduce:transition-none",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
               )}
             >
-              <group.icon className="size-4 shrink-0" aria-hidden="true" />
+              <group.icon
+                className="size-3.5 shrink-0 opacity-70 transition-opacity duration-200 ease-out group-hover/nav:opacity-100 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
               <span className="truncate">{group.label}</span>
               <ChevronRight
-                className="ml-auto size-4 shrink-0 transition-transform duration-200 group-data-[state=open]/nav:rotate-90"
+                className="ml-auto size-4 shrink-0 transition-transform duration-300 ease-out group-data-[state=open]/nav:rotate-90 motion-reduce:transition-none"
                 aria-hidden="true"
               />
             </CollapsibleTrigger>
 
             <CollapsibleContent>
-              <ul className="mt-1 space-y-0.5">
+              <ul className="mt-1 space-y-1">
                 {group.items.map((item) => {
                   const isActive = isNavItemActive(item.href, pathname);
                   const dot = dotFor(item, whatsapp);
@@ -127,22 +131,24 @@ export function SidebarNav({
                         onClick={onNavigate}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
-                          "group/item flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-[15px] leading-tight transition-colors",
+                          "group/item flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[14.5px] leading-tight transition-[background-color,background-image,color,box-shadow,translate,scale] duration-200 ease-out motion-reduce:transition-none",
                           isActive
-                            ? "bg-brand-soft font-medium text-brand"
-                            : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                            ? "nav-active font-medium text-brand"
+                            : "text-muted-foreground hover:nav-hover hover:text-foreground motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-safe:active:scale-[0.985]",
                         )}
                       >
-                        <item.icon
+                        <span
                           className={cn(
-                            "size-[18px] shrink-0 transition-colors",
+                            "grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-200 ease-out motion-reduce:transition-none",
                             isActive
-                              ? "text-brand"
-                              : "text-muted-foreground/80 group-hover/item:text-foreground",
+                              ? "bg-brand-soft text-brand"
+                              : "text-muted-foreground/80 group-hover/item:bg-white/80 group-hover/item:text-foreground group-hover/item:shadow-[inset_0_1px_0_#fff]",
                           )}
                           aria-hidden="true"
-                        />
-                        <span className="truncate">{item.title}</span>
+                        >
+                          <item.icon className="size-[18px]" />
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{item.title}</span>
                         {dot ? (
                           <StatusDot
                             className="ml-auto"
@@ -166,11 +172,11 @@ export function SidebarNav({
 /** Placeholder rows for the one request the sidebar waits on. */
 function NavSkeleton() {
   return (
-    <div aria-hidden="true" className="space-y-2 px-2.5 py-4">
+    <div aria-hidden="true" className="space-y-2 px-3 py-4">
       {[0, 1, 2, 3, 4].map((row) => (
         <div
           key={row}
-          className="h-9 animate-pulse rounded-lg bg-secondary"
+          className="h-10 animate-pulse rounded-xl bg-white/50"
         />
       ))}
     </div>

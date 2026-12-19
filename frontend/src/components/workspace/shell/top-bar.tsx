@@ -40,12 +40,12 @@ export function WorkspaceTopBar({
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-border bg-background/85 px-3 backdrop-blur sm:px-4 lg:px-6">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-white/55 bg-background/55 px-3 backdrop-blur-xl backdrop-saturate-150 sm:px-4 lg:px-6">
       <button
         type="button"
         onClick={onOpenNav}
         aria-label="Open navigation"
-        className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 lg:hidden"
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-white/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none lg:hidden"
       >
         <Menu className="size-5" aria-hidden="true" />
       </button>
@@ -54,7 +54,7 @@ export function WorkspaceTopBar({
         type="button"
         onClick={() => setPaletteOpen(true)}
         aria-label="Search workspace"
-        className="group flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-secondary/70 px-3 text-[15px] text-muted-foreground transition-colors hover:border-brand/40 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 sm:max-w-sm"
+        className="group flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/70 bg-white/55 px-3 text-[15px] text-muted-foreground shadow-sm transition-[background-color,border-color,color,box-shadow] duration-200 ease-out hover:border-brand/25 hover:bg-white/85 hover:text-foreground hover:shadow-[0_10px_22px_-16px_var(--brand)] focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none sm:max-w-sm"
       >
         <Search className="size-[18px] shrink-0" aria-hidden="true" />
         <span className="truncate">Search workspace</span>
