@@ -89,6 +89,8 @@ export function useAccess(): {
    * is missing while the answer is still in flight.
    */
   hasPersonalWhatsApp: boolean | null;
+  /** AOTMS's own workspace; false until the access read answers. */
+  crmLinked: boolean;
   failed: boolean;
 } {
   const { access, failed } = useAccessState();
@@ -97,6 +99,7 @@ export function useAccess(): {
     role: access?.role ?? null,
     modules: access?.modules ?? null,
     hasPersonalWhatsApp: access ? access.hasPersonalWhatsApp : null,
+    crmLinked: access?.crmLinked === true,
     failed,
   };
 }

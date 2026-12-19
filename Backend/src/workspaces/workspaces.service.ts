@@ -7,7 +7,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { Prisma, type PlanTier, type WorkspaceRole } from "@prisma/client";
 
 import type { AuthClaims } from "../auth/auth.types";
@@ -76,6 +78,11 @@ export interface WorkspaceView {
 /** What one caller may open, as the shell draws its sidebar from. */
 export interface AccessView {
   role: WorkspaceRole;
+  /**
+   * True in AOTMS's own workspace (AOTMS_WORKSPACE_ID). The shell shows the
+   * "AOTMS CRM" screens only there, so a client never sees AOTMS's leads.
+   */
+  crmLinked: boolean;
   /** Module keys in registry order; an OWNER gets every one. */
   modules: ModuleKey[];
   /**
@@ -145,10 +152,16 @@ export class WorkspacesService {
   /** The missing-table warning is worth saying once, not once per request. */
   private warnedMissingAccess = false;
 
+  /** AOTMS's own workspace, where the CRM screens open. Unset elsewhere. */
+  private readonly aotmsWorkspaceId?: string;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
-  ) {}
+    @Optional() config?: ConfigService,
+  ) {
+    this.aotmsWorkspaceId = config?.get<string>("AOTMS_WORKSPACE_ID") || undefined;
+  }
 
   /**
    * The workspace a request acts in.
@@ -300,6 +313,7 @@ export class WorkspacesService {
 
     return {
       role,
+      crmLinked: this.aotmsWorkspaceId !== undefined && workspaceId === this.aotmsWorkspaceId,
       modules,
       hasPersonalWhatsApp: Boolean(membership?.personalWhatsApp?.trim()),
     };
@@ -933,9 +947,22 @@ export class WorkspacesService {
     }
   }
 
-  private membershipOf(
+  /**
+   * AOTMS's workspace wins over any other seat: a staff member who once made
+   * an account of their own, then signed in with the CRM, works in AOTMS's
+   * workspace rather than in the empty one they created. Everyone else keeps
+   * the oldest membership.
+   */
+  private async membershipOf(
     userId: string,
   ): Promise<{ workspaceId: string; role: WorkspaceRole } | null> {
+    if (this.aotmsWorkspaceId) {
+      const aotms = await this.prisma.workspaceMember.findFirst({
+        where: { userId, workspaceId: this.aotmsWorkspaceId },
+        select: { workspaceId: true, role: true },
+      });
+      if (aotms) return aotms;
+    }
     return this.prisma.workspaceMember.findFirst({
       where: { userId },
       orderBy: { createdAt: "asc" },

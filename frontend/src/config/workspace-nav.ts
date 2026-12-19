@@ -12,6 +12,7 @@ import {
   Megaphone,
   PlugZap,
   QrCode,
+  Send,
   Sparkles,
   Target,
   Users,
@@ -47,6 +48,12 @@ export interface WorkspaceNavItem {
    * so the nav stays a plain config module with no imports from `features/`.
    */
   statusKey?: "whatsapp";
+  /**
+   * AOTMS's own CRM screens (Blasting, CRM leads …). They read AOTMS's data
+   * live from the CRM, so they show only in AOTMS's workspace (`crmLinked`
+   * from the access read) and never in a client's.
+   */
+  crmOnly?: true;
 }
 
 export interface WorkspaceNavGroup {
@@ -95,6 +102,20 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         description: "Codes and short links that open a chat",
         icon: QrCode,
         module: "qr-codes",
+      },
+    ],
+  },
+  {
+    label: "AOTMS CRM",
+    icon: Building2,
+    defaultOpen: true,
+    items: [
+      {
+        title: "Blasting",
+        href: "/workspace/aotms/blasting",
+        description: "Send an approved template to a CRM, Meta or uploaded campaign",
+        icon: Send,
+        crmOnly: true,
       },
     ],
   },
@@ -215,22 +236,28 @@ export const workspaceNavItems = workspaceNav.flatMap((group) =>
  */
 export function navForModules(
   modules: readonly ModuleKey[],
+  crmLinked = false,
 ): WorkspaceNavGroup[] {
   const allowed = new Set<ModuleKey>(modules);
 
   return workspaceNav
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => item.module === undefined || allowed.has(item.module),
+      items: group.items.filter((item) =>
+        item.crmOnly
+          ? crmLinked
+          : item.module === undefined || allowed.has(item.module),
       ),
     }))
     .filter((group) => group.items.length > 0);
 }
 
 /** The same filter, flattened, for the command palette. */
-export function navItemsForModules(modules: readonly ModuleKey[]) {
-  return navForModules(modules).flatMap((group) =>
+export function navItemsForModules(
+  modules: readonly ModuleKey[],
+  crmLinked = false,
+) {
+  return navForModules(modules, crmLinked).flatMap((group) =>
     group.items.map((item) => ({ ...item, group: group.label })),
   );
 }

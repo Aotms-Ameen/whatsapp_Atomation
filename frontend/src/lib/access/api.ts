@@ -15,6 +15,8 @@ export type AccessRole = "OWNER" | ConfigurableRole;
 
 export interface AccessView {
   role: AccessRole;
+  /** True only in AOTMS's own workspace: the "AOTMS CRM" screens show there. */
+  crmLinked?: boolean;
   /** The modules this role may open. An owner's list is the whole registry. */
   modules: ModuleKey[];
   /**

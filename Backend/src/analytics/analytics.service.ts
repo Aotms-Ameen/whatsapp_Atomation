@@ -132,7 +132,7 @@ export class AnalyticsService {
         this.meta.getWabaAnalytics(target.version, target.businessAccountId, target.token, {
           start,
           end,
-          granularity: "MONTHLY",
+          granularity: "MONTH",
         }),
       ),
       read(

@@ -254,7 +254,8 @@ export interface PricingRead {
   currency: string | null;
 }
 
-export type AnalyticsGranularity = "DAY" | "HALF_HOUR" | "MONTHLY";
+/** Meta's `analytics` field accepts HALF_HOUR, DAY and MONTH (not MONTHLY). */
+export type AnalyticsGranularity = "DAY" | "HALF_HOUR" | "MONTH";
 
 /**
  * One day of one template's numbers.
