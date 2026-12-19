@@ -1,5 +1,6 @@
 "use client";
 
+import { clearCrmToken } from "@/lib/auth/crm-staff";
 import Image from "next/image";
 import Link from "next/link";
 import { CircleUserRound, LogOut } from "lucide-react";
@@ -106,7 +107,11 @@ export function UserMenu({
           <DropdownMenuItem asChild>
             <button
               className="w-full"
-              onClick={() => invalidateWorkspaceRole()}
+              onClick={() => {
+                invalidateWorkspaceRole();
+                // A staff member's CRM token goes with their session.
+                clearCrmToken();
+              }}
               type="submit"
             >
               <LogOut />

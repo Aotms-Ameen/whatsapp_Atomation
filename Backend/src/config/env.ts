@@ -126,6 +126,22 @@ export const envSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   CORS_ORIGINS: z.string().optional(),
   /**
+   * The AOTMS CRM's API, including the `/api` suffix. AOTMS staff sign in here
+   * with their CRM email and password: the browser signs in to the CRM, and
+   * the API checks that CRM session at `<CRM_API_URL>/auth/me` before opening a
+   * Supabase session for the same address.
+   */
+  CRM_API_URL: z.string().url().default("https://crm.aotms.com/api"),
+  /**
+   * The workspace AOTMS staff land in after a CRM sign-in. Unset, the CRM
+   * sign-in answers 503 and every other sign-in is unchanged.
+   */
+  AOTMS_WORKSPACE_ID: z
+    .string()
+    .uuid()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /**
    * Private Supabase Storage bucket for inbox attachments. Created on the
    * first upload; left as the default so a deployment needs no new setting.
    */

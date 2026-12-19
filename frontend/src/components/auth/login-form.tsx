@@ -22,6 +22,13 @@ import {
   startGoogleSignIn,
 } from "@/components/auth/google-sign-in";
 import { invalidateWorkspaceRole } from "@/lib/api/workspace";
+import {
+  NotStaffError,
+  clearCrmToken,
+  crmSignIn,
+  crmVerifyCode,
+  openSessionFromCrm,
+} from "@/lib/auth/crm-staff";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +95,9 @@ export function LoginForm({
   const [password, setPassword] = React.useState("");
   const [codeSent, setCodeSent] = React.useState(false);
   const [code, setCode] = React.useState("");
+  // Set when the CRM accepted the password and wants the authenticator code.
+  const [crmChallenge, setCrmChallenge] = React.useState<string | null>(null);
+  const [crmCode, setCrmCode] = React.useState("");
 
   // Sign-up is a second page, so the invitation has to ride along in its link:
   // an account created without it lands in a workspace of its own and can
@@ -114,23 +124,63 @@ export function LoginForm({
   function switchMode(next: Mode) {
     reset();
     setMode(next);
+    setCrmChallenge(null);
+    setCrmCode("");
     if (next === "password") {
       setCodeSent(false);
       setCode("");
     }
   }
 
+  /**
+   * One form for everyone, as on whatsapp.aotms.com: the CRM is asked first,
+   * so AOTMS staff sign in with their CRM password and land in AOTMS's
+   * workspace. When the CRM does not know the password, or the account is a
+   * client business's, the same email and password are tried as a business's
+   * own sign-in (e.g. Build Marque).
+   */
   async function signInWithPassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     reset();
     setPending("password");
 
+    if (crmChallenge) {
+      await finishCrmTwoFactor();
+      return;
+    }
+
+    const crm = await crmSignIn(email.trim(), password);
+
+    if (crm.kind === "two-factor") {
+      setCrmChallenge(crm.challengeToken);
+      setNotice(crm.message);
+      setPending(null);
+      return;
+    }
+
+    if (crm.kind === "token") {
+      try {
+        await openSessionFromCrm(crm.token);
+        finish();
+        return;
+      } catch (staffError) {
+        if (!(staffError instanceof NotStaffError)) {
+          setError(staffError instanceof Error ? staffError.message : "Sign-in failed.");
+          setPending(null);
+          return;
+        }
+        // A client business's CRM user: their own sign-in follows.
+      }
+    }
+
+    // A business sign-in never keeps a CRM token from an earlier staff login.
+    clearCrmToken();
     const { error: signInError } = await createClient().auth.signInWithPassword(
       { email: email.trim(), password },
     );
 
     if (signInError) {
-      setError(friendly(signInError.message));
+      setError(crm.kind === "not-crm" && crm.message ? crm.message : friendly(signInError.message));
       setPending(null);
       return;
     }
@@ -138,6 +188,17 @@ export function LoginForm({
     // Keep the button busy: the redirect is in flight, and re-enabling it here
     // invites a double submit.
     finish();
+  }
+
+  async function finishCrmTwoFactor() {
+    try {
+      const token = await crmVerifyCode(crmChallenge!, crmCode);
+      await openSessionFromCrm(token);
+      finish();
+    } catch (codeError) {
+      setError(codeError instanceof Error ? codeError.message : "Sign-in failed.");
+      setPending(null);
+    }
   }
 
   async function requestCode(event: React.FormEvent<HTMLFormElement>) {
@@ -303,6 +364,29 @@ export function LoginForm({
               onChange={setPassword}
               placeholder="Your password"
               value={password}
+            />
+          </FieldShell>
+        ) : null}
+
+        {mode === "password" && crmChallenge ? (
+          <FieldShell htmlFor={`${codeId}-crm`} label="Authenticator code">
+            <KeyRound
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              autoComplete="one-time-code"
+              autoFocus
+              className={cn(INPUT, "font-mono tracking-[0.35em]")}
+              id={`${codeId}-crm`}
+              inputMode="numeric"
+              maxLength={10}
+              name="crm-code"
+              onChange={(event) => setCrmCode(event.target.value.trim().slice(0, 10))}
+              placeholder="Code from your app"
+              required
+              type="text"
+              value={crmCode}
             />
           </FieldShell>
         ) : null}
