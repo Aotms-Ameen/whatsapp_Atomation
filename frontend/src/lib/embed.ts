@@ -17,6 +17,18 @@ export const EMBED_ATTRIBUTE = "data-embed";
 export const EMBED_PATH_MESSAGE = "aotms-automation:path";
 
 /**
+ * Business sign-in on whatsapp.aotms.com (see /embed/auth).
+ *
+ * The parent loads /embed/auth in a hidden frame, waits for READY, then sends
+ * one AUTH request (`op`: "sign-in", "session" or "sign-out", plus an `id`)
+ * and gets one RESULT with the same `id`. The session is written here, on this
+ * site's own cookies, so the workspace frames that follow are already signed in.
+ */
+export const EMBED_AUTH_READY = "aotms-automation:auth-ready";
+export const EMBED_AUTH_REQUEST = "aotms-automation:auth";
+export const EMBED_AUTH_RESULT = "aotms-automation:auth-result";
+
+/**
  * Runs inline in <head>, before React, so the chrome is hidden on the first
  * paint instead of flashing in and out. Kept tiny and dependency-free.
  */

@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
+import { EmbedBridge } from "@/components/workspace/shell/embed-bridge";
 import { site } from "@/config/site";
 
 /**
@@ -22,6 +23,13 @@ export function AuthShell({ children }: { children: ReactNode }) {
       className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-16"
       data-theme="sheet"
     >
+      {/* Framed in whatsapp.aotms.com, tells the parent the frame is on a
+          sign-in screen, so a business whose session ended goes back to
+          whatsapp.aotms.com's own login instead of this one. */}
+      <Suspense fallback={null}>
+        <EmbedBridge />
+      </Suspense>
+
       {/* A wash of the brand orange rather than grey: on white a neutral scrim
           reads as dirt. */}
       <div
