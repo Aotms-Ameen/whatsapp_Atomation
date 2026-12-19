@@ -124,6 +124,13 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         icon: Building2,
         crmOnly: true,
       },
+      {
+        title: "Integrations",
+        href: "/workspace/aotms/integrations",
+        description: "AOTMS's lead sources: Google Sheets, Facebook, JustDial, 99acres",
+        icon: PlugZap,
+        crmOnly: true,
+      },
     ],
   },
   {
