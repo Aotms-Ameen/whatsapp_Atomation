@@ -12,7 +12,9 @@ import { Throttle } from "@nestjs/throttler";
 import type { AuthClaims } from "./auth.types";
 import { AuthService } from "./auth.service";
 import { ConfirmationsService } from "./confirmations.service";
+import { CrmLoginService } from "./crm-login.service";
 import { CurrentUser } from "./current-user.decorator";
+import { CrmExchangeDto } from "./dto/crm-exchange.dto";
 import { ResendConfirmationDto } from "./dto/resend-confirmation.dto";
 import { SupabaseAuthGuard } from "./supabase-auth.guard";
 
@@ -26,6 +28,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly confirmations: ConfirmationsService,
+    private readonly crmLogin: CrmLoginService,
   ) {}
 
   /** GET /api/v1/auth/me — profile + workspace memberships. */
@@ -47,5 +50,19 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   resendConfirmation(@Body() dto: ResendConfirmationDto) {
     return this.confirmations.resend(dto.email);
+  }
+
+  /**
+   * POST /api/v1/auth/crm/exchange — AOTMS staff sign-in.
+   *
+   * The browser has already signed in to the CRM; this trades that CRM token
+   * for a one-time Supabase sign-in token (see CrmLoginService). Ten a minute
+   * per IP: each call is a CRM lookup and two Supabase admin calls.
+   */
+  @Post("crm/exchange")
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  exchangeCrmSession(@Body() dto: CrmExchangeDto) {
+    return this.crmLogin.exchange(dto.crmToken);
   }
 }
