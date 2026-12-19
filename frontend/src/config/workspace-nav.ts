@@ -117,6 +117,13 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         icon: Send,
         crmOnly: true,
       },
+      {
+        title: "Client Accounts",
+        href: "/workspace/aotms/clients",
+        description: "Client businesses, their employees and packages",
+        icon: Building2,
+        crmOnly: true,
+      },
     ],
   },
   {

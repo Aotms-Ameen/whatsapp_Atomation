@@ -28,14 +28,25 @@ export class CrmRequestError extends Error {
 
 export async function crmRequest<T>(
   path: string,
-  init: { method?: "GET" | "POST"; body?: unknown } = {},
+  init: {
+    method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+    body?: unknown;
+    /** Query string values; empty ones are left out. */
+    params?: Record<string, string | number | undefined>;
+  } = {},
 ): Promise<T> {
   const token = storedCrmToken();
   if (!token) throw new CrmSignInNeeded();
 
   let response: Response;
   try {
-    response = await fetch(`${CRM_API_URL}${path}`, {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(init.params ?? {})) {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    }
+    const qs = query.toString();
+    const url = `${CRM_API_URL}${path}${qs ? `?${qs}` : ""}`;
+    response = await fetch(url, {
       method: init.method ?? "GET",
       headers: {
         Authorization: `Bearer ${token}`,
