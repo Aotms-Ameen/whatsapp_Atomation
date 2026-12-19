@@ -29,6 +29,12 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "whatsapp\\.aotms\\.com" }],
+        headers: [{ key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" }],
+      },
     ];
   },
   cacheComponents: true,

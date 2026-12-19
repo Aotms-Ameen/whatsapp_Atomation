@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/workspace-path";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
@@ -47,7 +48,17 @@ function redirectWithCookies(
  * write them.
  */
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const { pathname } = request.nextUrl;
+  const mapped = workspacePath(pathname);
+  // Build the response again after a cookie refresh so the destination sees
+  // the current session. Keep query strings (in particular conversation IDs).
+  function forward() {
+    if (mapped === pathname) return NextResponse.next({ request });
+    const destination = request.nextUrl.clone();
+    destination.pathname = mapped;
+    return NextResponse.rewrite(destination, { request: { headers: request.headers } });
+  }
+  let response = forward();
 
   const supabase = createServerClient(
     supabaseConfig.url,
@@ -61,7 +72,7 @@ export async function updateSession(request: NextRequest) {
           for (const { name, value } of cookiesToSet) {
             request.cookies.set(name, value);
           }
-          response = NextResponse.next({ request });
+          response = forward();
           for (const { name, value, options } of cookiesToSet) {
             response.cookies.set(name, value, options);
           }
@@ -76,9 +87,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname } = request.nextUrl;
-
-  if (matches(pathname, PROTECTED_PREFIXES) && !user) {
+  if (matches(mapped, PROTECTED_PREFIXES) && !user) {
     // The whole path, query included: an invitation lives in `/workspace/join?token=…`,
     // and signing in must return the visitor to that exact URL or the link
     // arrives with no code and reads as broken.
