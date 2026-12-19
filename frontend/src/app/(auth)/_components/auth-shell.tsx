@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
+import { EmbedBridge } from "@/components/workspace/shell/embed-bridge";
 import { site } from "@/config/site";
 
 /**
@@ -22,6 +23,13 @@ export function AuthShell({ children }: { children: ReactNode }) {
       className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-16"
       data-theme="sheet"
     >
+      {/* Framed in whatsapp.aotms.com, tells the parent the frame is on a
+          sign-in screen, so a business whose session ended goes back to
+          whatsapp.aotms.com's own login instead of this one. */}
+      <Suspense fallback={null}>
+        <EmbedBridge />
+      </Suspense>
+
       {/* A wash of the brand orange rather than grey: on white a neutral scrim
           reads as dirt. */}
       <div
@@ -29,7 +37,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(213,54,12,0.06),transparent_70%)]"
       />
 
+      {/* Hidden inside whatsapp.aotms.com, where the frame has no site to go back to. */}
       <Link
+        data-embed-chrome
         className="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-secondary hover:text-foreground sm:left-6 sm:top-6"
         href="/"
       >

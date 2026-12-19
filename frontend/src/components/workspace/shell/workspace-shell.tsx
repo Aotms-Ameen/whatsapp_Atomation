@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -20,6 +20,7 @@ import {
 import { site } from "@/config/site";
 import { moduleForPath } from "@/config/workspace-nav";
 import type { SessionUser } from "@/lib/auth/types";
+import { EmbedBridge } from "./embed-bridge";
 import { SidebarNav } from "./sidebar-nav";
 import { WorkspaceTopBar } from "./top-bar";
 
@@ -70,6 +71,7 @@ function WorkspaceChrome({
     routeModule !== null && modules !== null && !modules.includes(routeModule);
 
   return (
+<<<<<<< HEAD
     <div className="relative isolate min-h-dvh bg-background lg:grid lg:grid-cols-[18.5rem_minmax(0,1fr)]">
       {/* Ambient wash: gives the frosted sidebar and top bar something soft to
           blur. Fixed and non-interactive, behind the shell content and above
@@ -86,6 +88,21 @@ function WorkspaceChrome({
       {/* Flush edge-to-edge on the left and full viewport height: the glass
           sheet is the screen's own left edge rather than a floating card. */}
       <aside className="glass-panel hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden lg:rounded-none lg:rounded-r-[1.75rem]">
+=======
+    <div
+      data-embed-root
+      className="min-h-dvh bg-background lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]"
+    >
+      {/* Inside whatsapp.aotms.com the frame's parent owns the menu: the
+          sidebar and top bar carry `data-embed-chrome` and are hidden there
+          (see globals.css). */}
+      <Suspense fallback={null}>
+        <EmbedBridge />
+      </Suspense>
+      <aside
+        data-embed-chrome
+        className="hidden border-r border-border bg-background lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
+>>>>>>> 2b2c25e8c603cca8ed7f82247bbd91cfbdc205b6
         <SidebarBrand />
         <div className="min-h-0 flex-1 overflow-y-auto">
           <SidebarNav modules={modules} />
@@ -94,7 +111,9 @@ function WorkspaceChrome({
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <WorkspaceTopBar user={user} onOpenNav={() => setNavOpen(true)} />
+        <div data-embed-chrome>
+          <WorkspaceTopBar user={user} onOpenNav={() => setNavOpen(true)} />
+        </div>
         {/* 104rem rather than 86rem: the data screens (inbox, contacts,
             campaigns, analytics) were capped well inside a wide monitor and
             lost a fifth of the window to margin. Prose pages keep their own

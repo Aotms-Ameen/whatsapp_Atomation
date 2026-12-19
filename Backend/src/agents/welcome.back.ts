@@ -49,7 +49,20 @@ export const NOTHING_TO_REFER_TO = "NONE";
  * — this customer has been here before — without claiming to remember what
  * about. It is also the whole of what a model-less deployment sends.
  */
-export const WELCOME_BACK = "👋 Welcome back to Build Marque!";
+export const WELCOME_BACK = "👋 Welcome back!";
+
+/**
+ * The fixed greeting for one business, named after it.
+ *
+ * The name is the agent's, which is how every prompt names the business. It
+ * used to be one business's name for everybody, so every other workspace's
+ * customers were welcomed back to a business they never wrote to. No name, or
+ * one that is only spaces, gives the plain line.
+ */
+export function welcomeBackFallback(businessName?: string | null): string {
+  const name = (businessName ?? "").replace(/\s+/g, " ").trim();
+  return name ? `👋 Welcome back to ${name}!` : WELCOME_BACK;
+}
 
 export interface WelcomeBackInput {
   /** The business's name for this agent, as every prompt begins with it. */

@@ -31,7 +31,7 @@ import { handoffLine, matchesEscalation, productAskLine, showsProduct } from "./
 import { RetrievalService } from "./retrieval.service";
 import { answerFrom } from "./search/answer";
 import { HISTORY_ROWS, historyOf, type HistoryTurn } from "./search/history";
-import { RETURN_GAP_MS, WELCOME_BACK, welcomeBackFrom } from "./welcome.back";
+import { RETURN_GAP_MS, welcomeBackFallback, welcomeBackFrom } from "./welcome.back";
 
 /**
  * When a claim is old enough to be treated as abandoned. Answering is now
@@ -794,7 +794,7 @@ export class ReplyService {
     // remembered, and the menu under it is identical either way.
     return {
       ...returning,
-      info: `${line ?? WELCOME_BACK}\n\n${returning.info}`.trim(),
+      info: `${line ?? welcomeBackFallback(input.agent.name)}\n\n${returning.info}`.trim(),
     };
   }
 

@@ -8,6 +8,7 @@ import {
   LINE_CHARS,
   RETURN_GAP_MS,
   WELCOME_BACK,
+  welcomeBackFallback,
   welcomeBackFrom,
   welcomeBackLine,
   welcomeBackMessages,
@@ -159,4 +160,14 @@ test("a long answer is cut at a word, never mid-word", () => {
 
 test("the fallback is a greeting, not an apology", () => {
   assert.match(WELCOME_BACK, /Welcome back/);
+});
+
+test("the fallback names each business, never another one", () => {
+  assert.equal(welcomeBackFallback("Build Marque"), "👋 Welcome back to Build Marque!");
+  assert.equal(welcomeBackFallback("AOTMS"), "👋 Welcome back to AOTMS!");
+  assert.doesNotMatch(welcomeBackFallback("AOTMS"), /Build Marque/);
+  assert.equal(welcomeBackFallback("  Linea   Shades "), "👋 Welcome back to Linea Shades!");
+  assert.equal(welcomeBackFallback(""), WELCOME_BACK);
+  assert.equal(welcomeBackFallback(null), WELCOME_BACK);
+  assert.doesNotMatch(WELCOME_BACK, /Build Marque/);
 });
