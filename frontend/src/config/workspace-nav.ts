@@ -125,6 +125,20 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         crmOnly: true,
       },
       {
+        title: "WhatsApp Inbox",
+        href: "/workspace/aotms/inbox",
+        description: "Conversations on the AOTMS CRM WhatsApp number",
+        icon: Inbox,
+        crmOnly: true,
+      },
+      {
+        title: "CRM Contacts",
+        href: "/workspace/aotms/contacts",
+        description: "AOTMS campaign contacts and saved directory",
+        icon: Contact,
+        crmOnly: true,
+      },
+      {
         title: "Integrations",
         href: "/workspace/aotms/integrations",
         description: "AOTMS's lead sources: Google Sheets, Facebook, JustDial, 99acres",
