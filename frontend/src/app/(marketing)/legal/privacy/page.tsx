@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 const LAST_UPDATED = "November 25, 2026";
 const PRIVACY_CONTACT = "ameen@aotms.com";
-const POLICY_URL = "https://automation.aotms.com/legal/privacy";
+const POLICY_URL = "https://whatsapp.aotms.com/legal/privacy";
 
 export default function PrivacyPage() {
   return (
