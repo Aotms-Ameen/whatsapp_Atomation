@@ -17,6 +17,7 @@ export interface AccessView {
   role: AccessRole;
   /** True only in AOTMS's own workspace: the "AOTMS CRM" screens show there. */
   crmLinked?: boolean;
+  directoryOwner?: boolean;
   /** The modules this role may open. An owner's list is the whole registry. */
   modules: ModuleKey[];
   /**
@@ -53,6 +54,8 @@ export function fetchAccess(): Promise<AccessView> {
   return request<AccessView>("/v1/workspaces/access", { method: "GET" }).then(
     (view) => ({
       role: view.role,
+      crmLinked: view.crmLinked === true,
+      directoryOwner: view.crmLinked === true && view.role === "OWNER" && view.directoryOwner === true,
       modules: view.modules.filter(
         (key): key is ModuleKey => moduleIn(key) !== null,
       ),

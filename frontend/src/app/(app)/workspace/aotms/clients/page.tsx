@@ -1,3 +1,4 @@
+import { WorkspaceDirectory } from "@/features/aotms-crm/workspace-directory";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 
@@ -23,6 +24,7 @@ export default function ClientAccountsPage() {
         title={nav.title}
       />
       <CrmOnly>
+        <WorkspaceDirectory />
         <Suspense fallback={null}>
           <ClientAccountsView />
         </Suspense>
