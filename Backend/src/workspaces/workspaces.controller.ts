@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Header,
   Param,
   Patch,
   Post,
@@ -53,6 +54,13 @@ export class WorkspacesController {
   @Get("access")
   access(@CurrentUser() claims: AuthClaims) {
     return this.workspaces.access(claims);
+  }
+
+  @Get("directory")
+  @Header("Cache-Control", "private, no-store")
+  @Roles("OWNER")
+  directory(@CurrentUser() claims: AuthClaims) {
+    return this.workspaces.directory(claims);
   }
 
   /**

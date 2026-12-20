@@ -1,3 +1,4 @@
+import { canViewDirectory, summarizeWorkspace } from "./directory";
 import { createHash, randomBytes } from "node:crypto";
 
 import {
@@ -83,6 +84,7 @@ export interface AccessView {
    * "AOTMS CRM" screens only there, so a client never sees AOTMS's leads.
    */
   crmLinked: boolean;
+  directoryOwner: boolean;
   /** Module keys in registry order; an OWNER gets every one. */
   modules: ModuleKey[];
   /**
@@ -299,7 +301,32 @@ export class WorkspacesService {
     return effectiveModules(role, rows);
   }
 
-  /** What the caller may open, for the shell's sidebar. */
+  private async isDirectoryOwner(context: WorkspaceContext): Promise<boolean> {
+    if (!this.aotmsWorkspaceId || context.workspaceId !== this.aotmsWorkspaceId ||
+        context.role !== "OWNER") return false;
+    const home = await this.prisma.workspace.findUnique({
+      where: { id: this.aotmsWorkspaceId },
+      select: { ownerId: true },
+    });
+    return canViewDirectory(this.aotmsWorkspaceId, context, home?.ownerId);
+  }
+
+  async directory(claims: AuthClaims) {
+    const context = await this.primaryFor(claims);
+    if (!(await this.isDirectoryOwner(context))) {
+      throw new ForbiddenException("Only the AOTMS workspace owner can view this directory.");
+    }
+    const rows = await this.prisma.workspace.findMany({
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      select: {
+        name: true, plan: true, replyMode: true,
+        _count: { select: { members: true, messages: true } },
+        whatsapp: { select: { status: true, lastEventAt: true } },
+      },
+    });
+    return { workspaces: rows.map(summarizeWorkspace) };
+  }
+
   async access(claims: AuthClaims): Promise<AccessView> {
     const { workspaceId, userId, role } = await this.primaryFor(claims);
 
@@ -313,6 +340,7 @@ export class WorkspacesService {
 
     return {
       role,
+      directoryOwner: await this.isDirectoryOwner({ workspaceId, userId, role }),
       crmLinked: this.aotmsWorkspaceId !== undefined && workspaceId === this.aotmsWorkspaceId,
       modules,
       hasPersonalWhatsApp: Boolean(membership?.personalWhatsApp?.trim()),

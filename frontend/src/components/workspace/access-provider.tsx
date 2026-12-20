@@ -91,6 +91,7 @@ export function useAccess(): {
   hasPersonalWhatsApp: boolean | null;
   /** AOTMS's own workspace; false until the access read answers. */
   crmLinked: boolean;
+  directoryOwner: boolean;
   failed: boolean;
 } {
   const { access, failed } = useAccessState();
@@ -100,6 +101,7 @@ export function useAccess(): {
     modules: access?.modules ?? null,
     hasPersonalWhatsApp: access ? access.hasPersonalWhatsApp : null,
     crmLinked: access?.crmLinked === true,
+    directoryOwner: access?.directoryOwner === true,
     failed,
   };
 }
