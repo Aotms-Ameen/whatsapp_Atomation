@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   Check,
   Copy,
+  Crown,
   LoaderCircle,
   Pencil,
   Trash2,
@@ -29,6 +30,7 @@ import {
   MEMBER_ROLES,
   removeMember,
   revokeInvitation,
+  transferOwnership,
   ROLE_HINTS,
   ROLE_LABELS,
   type Invitation,
@@ -432,6 +434,34 @@ function MembersTable({
 }) {
   const [armed, setArmed] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  /** The row armed for an ownership handover; null when none is. */
+  const [handing, setHanding] = React.useState<string | null>(null);
+  /** Only the account recorded as owner may hand the workspace over. */
+  const viewerIsMainOwner = members.some((m) => m.owner && m.userId === viewerId);
+
+  async function handOver(member: Member) {
+    setBusy(member.userId);
+
+    try {
+      await transferOwnership(member.userId);
+      onToast({
+        tone: "success",
+        title: "Ownership transferred",
+        description: `${member.name ?? member.email} now owns this workspace. You are an Admin.`,
+      });
+      // The viewer's own role changed, so every screen needs a fresh read.
+      window.setTimeout(() => window.location.reload(), 1200);
+    } catch (caught) {
+      onToast({
+        tone: "error",
+        title: "Could not transfer ownership",
+        description:
+          caught instanceof ApiError ? caught.message : "The request failed.",
+        duration: 0,
+      });
+      setBusy(null);
+    }
+  }
   /** The row whose profile sheet is open; null when none is. */
   const [editing, setEditing] = React.useState<Member | null>(null);
 
@@ -538,8 +568,46 @@ function MembersTable({
       {member.designation ?? "—"}
     </span>,
 
-    <div className="flex justify-end" key="access">
-      {member.owner ? (
+    <div className="flex flex-wrap items-center justify-end gap-1" key="access">
+      {viewerIsMainOwner && !member.owner && member.userId !== viewerId ? (
+        handing === member.userId ? (
+          <span className="flex items-center gap-1">
+            <Button
+              disabled={busy === member.userId}
+              onClick={() => handOver(member)}
+              size="sm"
+            >
+              {busy === member.userId ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Crown aria-hidden="true" />
+              )}
+              Confirm: make main owner
+            </Button>
+            <Button
+              disabled={busy === member.userId}
+              onClick={() => setHanding(null)}
+              size="sm"
+              variant="ghost"
+            >
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <Button
+            onClick={() => {
+              setArmed(null);
+              setHanding(member.userId);
+            }}
+            size="sm"
+            variant="ghost"
+          >
+            <Crown aria-hidden="true" />
+            Make main owner
+          </Button>
+        )
+      ) : null}
+      {handing === member.userId ? null : member.owner ? (
         <span className="text-xs text-muted-foreground">Cannot be removed</span>
       ) : !canManage ? (
         <span className="text-xs text-muted-foreground">—</span>

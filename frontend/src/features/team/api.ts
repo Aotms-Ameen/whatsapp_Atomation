@@ -130,6 +130,17 @@ export function changeMemberRole(
   );
 }
 
+/**
+ * Makes another member the workspace's main owner. The caller becomes an
+ * Admin, so the screen reloads afterwards.
+ */
+export function transferOwnership(userId: string): Promise<{ ownerId: string }> {
+  return request<{ ownerId: string }>("/v1/workspaces/ownership", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
 export function removeMember(userId: string): Promise<{ ok: true }> {
   return request<{ ok: true }>(
     `/v1/workspaces/members/${encodeURIComponent(userId)}`,

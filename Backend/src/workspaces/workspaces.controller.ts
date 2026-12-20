@@ -21,6 +21,7 @@ import {
   ChangeMemberRoleDto,
   InviteMemberDto,
   SetRolePermissionsDto,
+  TransferOwnershipDto,
   UpdateMemberProfileDto,
 } from "./dto/team.dto";
 import { Roles } from "./workspace-roles.decorator";
@@ -129,6 +130,21 @@ export class WorkspacesController {
     @Body() dto: ChangeMemberRoleDto,
   ) {
     return this.workspaces.changeRole(claims, userId, dto.role);
+  }
+
+  /**
+   * POST /api/v1/workspaces/ownership — the main owner hands the workspace to
+   * another member and becomes an Admin. Only the recorded owner may call it.
+   */
+  @Post("ownership")
+  @HttpCode(200)
+  @Roles("OWNER")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  transferOwnership(
+    @CurrentUser() claims: AuthClaims,
+    @Body() dto: TransferOwnershipDto,
+  ) {
+    return this.workspaces.transferOwnership(claims, dto.userId);
   }
 
   /**
