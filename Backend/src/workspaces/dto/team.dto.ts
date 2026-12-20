@@ -5,6 +5,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   MinLength,
@@ -49,6 +50,13 @@ export class InviteMemberDto {
 export class ChangeMemberRoleDto {
   @IsIn(ASSIGNABLE_ROLES)
   role!: AssignableRole;
+}
+
+/** The member who becomes the workspace's main owner. */
+export class TransferOwnershipDto {
+  @Transform(trim)
+  @IsUUID("all", { message: "Pick a member of this team." })
+  userId!: string;
 }
 
 export class AcceptInvitationDto {

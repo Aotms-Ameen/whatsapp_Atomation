@@ -646,6 +646,56 @@ export class WorkspacesService {
   }
 
   /**
+   * Hands the workspace's protected seat to another member.
+   *
+   * Only the account recorded as the workspace's owner can do this, so a
+   * second owner can never take the seat for themselves. The new owner must
+   * already be on the team; the previous owner stays on it as an Admin. All
+   * three writes happen together, so the workspace is never left without its
+   * recorded owner holding the OWNER role.
+   */
+  async transferOwnership(
+    claims: AuthClaims,
+    userId: string,
+  ): Promise<{ ownerId: string }> {
+    const { workspaceId, userId: callerId } = await this.primaryFor(claims);
+
+    return this.prisma.$transaction(async (tx) => {
+      const workspace = await tx.workspace.findUniqueOrThrow({
+        where: { id: workspaceId },
+        select: { ownerId: true },
+      });
+      const target = await tx.workspaceMember.findUnique({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        select: { userId: true },
+      });
+
+      const refusal = ownershipRefusal({
+        callerIsOwner: workspace.ownerId === callerId,
+        self: userId === callerId,
+        targetIsMember: Boolean(target),
+      });
+      if (refusal) throw refusal;
+
+      await tx.workspace.update({
+        where: { id: workspaceId },
+        data: { ownerId: userId },
+      });
+      await tx.workspaceMember.update({
+        where: { workspaceId_userId: { workspaceId, userId } },
+        data: { role: "OWNER" },
+      });
+      await tx.workspaceMember.update({
+        where: { workspaceId_userId: { workspaceId, userId: callerId } },
+        data: { role: "ADMIN" },
+      });
+
+      this.logger.log(`Workspace ${workspaceId} ownership transferred.`);
+      return { ownerId: userId };
+    });
+  }
+
+  /**
    * The owner edits a member's profile: the name customers never see, the
    * designation the lead router filters on, and the personal number a
    * follow-up is sent from. Every field is optional; `null` clears it.
@@ -1165,4 +1215,34 @@ function readPermissionInput(
   }
 
   return wanted;
+}
+
+/**
+ * Why an ownership transfer is refused, or null when it may go ahead.
+ * Pure, so the rules can be tested without a database.
+ */
+export function ownershipRefusal(input: {
+  callerIsOwner: boolean;
+  self: boolean;
+  targetIsMember: boolean;
+}): Error | null {
+  if (!input.callerIsOwner) {
+    return new ForbiddenException({
+      code: "NOT_PRIMARY_OWNER",
+      message: "Only the workspace's main owner can hand over ownership.",
+    });
+  }
+  if (input.self) {
+    return new ConflictException({
+      code: "ALREADY_OWNER",
+      message: "You already own this workspace. Pick another member.",
+    });
+  }
+  if (!input.targetIsMember) {
+    return new NotFoundException({
+      code: "MEMBER_MISSING",
+      message: "That person is not on this team. Invite them first.",
+    });
+  }
+  return null;
 }
