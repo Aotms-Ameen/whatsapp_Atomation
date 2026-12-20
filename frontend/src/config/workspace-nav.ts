@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/workspace-path";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
@@ -317,6 +318,7 @@ export function getNavItem(href: string): WorkspaceNavItem & { group: string } {
  * is compared exactly and the rest match their subtree.
  */
 export function isNavItemActive(href: string, pathname: string): boolean {
+  pathname = workspacePath(pathname);
   if (href === "/workspace") return pathname === "/workspace";
   return pathname === href || pathname.startsWith(`${href}/`);
 }

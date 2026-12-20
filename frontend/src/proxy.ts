@@ -7,6 +7,15 @@ import { updateSession } from "@/lib/supabase/proxy";
  * `app/`, so it lives at `src/proxy.ts`.
  */
 export async function proxy(request: NextRequest) {
+  // Enable only after the new host passes login and messaging tests.
+  // Never forward a retired site's cookies or credentials to another host.
+  if (process.env.RETIRE_AUTOMATION_HOST === "true" &&
+      request.nextUrl.hostname === "automation.aotms.com") {
+    return new Response("This site has been retired.", {
+      status: 410,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   return updateSession(request);
 }
 
