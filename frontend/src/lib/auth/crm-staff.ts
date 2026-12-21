@@ -67,6 +67,17 @@ export async function crmVerifyCode(challengeToken: string, code: string): Promi
   throw new Error(messageOf(data) ?? "That code is not right. Try again.");
 }
 
+/**
+ * Swaps the one-time code from a "WhatsApp" click in the CRM (see `/sso`) for a
+ * CRM token. The CRM accepts each code once, within a minute of issuing it.
+ */
+export async function crmRedeemCode(code: string): Promise<string> {
+  const { status, data } = await crmPost("/auth/handoff/redeem", { code });
+  if (status === 200 && typeof data.token === "string") return data.token;
+  if (status === 0) throw new Error("The CRM could not be reached. Check your connection and try again.");
+  throw new Error(messageOf(data) ?? "We could not sign you in with this link. Please sign in again.");
+}
+
 export class NotStaffError extends Error {}
 
 /**
