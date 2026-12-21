@@ -354,6 +354,45 @@ export class MetaGraph {
   }
 
   /**
+   * Subscribes the app only when it is not subscribed yet.
+   *
+   * An account can send its events to an address of its own
+   * (`override_callback_uri`), and Meta erases that address when the same app
+   * subscribes again without naming one. AOTMS's CRM uses the same Meta app and
+   * receives its messages through such an address, so a plain re-subscribe from
+   * here would silently empty the CRM's inbox. When the list cannot be read
+   * this throws rather than guesses.
+   *
+   * Without `appId` the app is the one the token belongs to.
+   */
+  async ensureSubscribed(input: {
+    version: string;
+    businessAccountId: string;
+    token: string;
+    appId?: string | null;
+  }): Promise<void> {
+    const listing = await this.send<{
+      data?: { whatsapp_business_api_data?: { id?: unknown } }[];
+    }>(this.urlOf(input.version, [input.businessAccountId, "subscribed_apps"]), {
+      method: "GET",
+      token: input.token,
+    });
+    const subscribed = (Array.isArray(listing.data) ? listing.data : []).map(
+      (row) => String(row?.whatsapp_business_api_data?.id ?? ""),
+    );
+
+    if (subscribed.length > 0) {
+      const appId =
+        input.appId ??
+        (await this.get<{ id?: string }>(input.version, "app", "id", input.token)).id;
+
+      if (appId && subscribed.includes(String(appId))) return;
+    }
+
+    await this.subscribeApp(input);
+  }
+
+  /**
    * Asks Meta to share what the WhatsApp Business app already holds: the
    * address book (`smb_app_state_sync`) and 180 days of conversations
    * (`history`).

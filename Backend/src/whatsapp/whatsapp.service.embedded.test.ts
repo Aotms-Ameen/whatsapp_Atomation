@@ -76,7 +76,7 @@ function service(
       is_on_biz_app: isOnBizApp,
     }),
     getBusinessAccount: async () => ({ id: "102290129340398", name: "Dosa" }),
-    subscribeApp: async () => undefined,
+    ensureSubscribed: async () => undefined,
     debugToken: async () => ({ isValid: true, expiresAt: 1_800_000_000 }),
   } as unknown as MetaGraph;
 
