@@ -23,6 +23,7 @@ import {
   type RecipientImportReport,
 } from "../api";
 import { CampaignForm } from "./campaign-form";
+import { SheetCampaigns } from "./sheet-campaigns";
 import { STATUS_LABEL, StatusPill } from "./status-pill";
 
 const nav = getNavItem("/workspace/campaigns");
@@ -62,7 +63,7 @@ const COLUMNS = [
  */
 export function CampaignsView() {
   const toast = useToast();
-  const { role } = useAccess();
+  const { role, crmLinked } = useAccess();
   const owner = role === "OWNER";
   const [campaigns, setCampaigns] = React.useState<Campaign[] | null>(null);
   const [options, setOptions] = React.useState<CampaignOptions | null>(null);
@@ -156,6 +157,13 @@ export function CampaignsView() {
         eyebrow={nav.group}
         title={nav.title}
       />
+
+      {crmLinked ? (
+        <>
+          <SheetCampaigns attempt={attempt} />
+          <h2 className="pt-3 text-base font-semibold">WhatsApp campaigns sent</h2>
+        </>
+      ) : null}
 
       <p className="text-[12.5px] leading-relaxed text-muted-foreground">
         AOTMS campaigns are sent through the WhatsApp Cloud API. Meta&apos;s
