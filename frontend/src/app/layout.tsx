@@ -33,7 +33,7 @@ export const metadata: Metadata = {
         template: `%s · ${brandName}`,
       }
     : { default: "Managed WhatsApp automation", template: "%s" },
-  icons: { icon: site.logo.src, apple: site.logo.src },
+  icons: { icon: "/aotms-symbol.svg", apple: "/aotms-symbol.svg" },
   description: site.description,
 };
 
