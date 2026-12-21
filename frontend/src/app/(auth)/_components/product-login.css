@@ -1,0 +1,31 @@
+.ap-login {
+  --accent:#075ea9; --wash:#e0efff;
+  display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);
+  align-items:center;gap:clamp(24px,5vw,88px);padding:clamp(24px,5vw,80px);
+  width:100%;min-height:100dvh;box-sizing:border-box;
+  background:radial-gradient(ellipse at 12% 70%,var(--wash),transparent 58%),#faf9f6;
+  color:#132c42;font-family:Inter,system-ui,sans-serif;
+}
+.ap-login[data-product=whatsapp]{--accent:#09634e;--wash:#d3f5e8}
+.ap-login[data-product=aicalling]{--accent:#5035aa;--wash:#e8e2ff}
+.ap-intro{width:100%;max-width:530px;justify-self:center;min-width:0}
+.ap-tag{display:flex;align-items:center;gap:10px;color:var(--accent);font-size:14px;font-weight:700}
+.ap-intro h2{font:700 clamp(32px,3.7vw,56px)/1.08 system-ui;letter-spacing:-.045em;margin:18px 0}
+.ap-intro p{font:400 16px/1.55 system-ui;color:#415569;margin:0}
+.ap-demo{margin-top:26px;border:1px solid white;border-radius:24px;padding:clamp(16px,2vw,28px);background:#ffffffcf;box-shadow:0 20px 55px #172f4612;font:500 14px/1.45 system-ui}
+.ap-demo header,.ap-row,.ap-buttons{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ap-demo header{color:var(--accent);font-weight:700;margin-bottom:16px}
+.ap-demo header small{margin-left:auto;color:#596677;font-weight:500}
+.ap-msg{width:fit-content;max-width:88%;margin:9px 0;padding:10px 15px;border-radius:17px 17px 17px 3px;background:#edf2f5}
+.ap-msg.out{margin-left:auto;background:var(--accent);color:white;border-radius:17px 17px 3px 17px}
+.ap-row{padding:12px 0;border-top:1px solid #dae5ec}
+.ap-row time{margin-left:auto;color:var(--accent);font-weight:700}
+.ap-buttons{margin-top:16px}
+.ap-buttons button{cursor:pointer;border-radius:24px;border:1px solid var(--accent);background:white;color:var(--accent);font:600 14px system-ui;padding:10px 14px}
+.ap-buttons button[aria-pressed=true],.ap-buttons button:hover{background:var(--accent);color:white}
+.ap-demo [role=status]{display:block;margin-top:10px;color:#46556a}
+@media(max-width:850px){
+  .ap-login{grid-template-columns:minmax(0,1fr);padding:64px 16px 32px;gap:36px}
+  .ap-intro{grid-row:2;max-width:440px}
+
+}
