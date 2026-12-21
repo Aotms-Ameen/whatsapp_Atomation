@@ -13,14 +13,14 @@ test("only AOTMS's own number is recognised", () => {
 });
 
 test("nothing but four UUIDs can reach the statement", () => {
-  const plan = { accountId: A, from: A, to: B, movedBy: A };
+  const plan = { accountId: A, from: A, to: B, movedBy: A, undo: A };
   assert.match(numberMoveSql(plan), /^\nDO \$move\$/);
-  for (const key of ["accountId", "from", "to", "movedBy"] as const) {
+  for (const key of ["accountId", "from", "to", "movedBy", "undo"] as const) {
     assert.throws(() => numberMoveSql({ ...plan, [key]: `${A}'; DROP TABLE users; --` }), /four UUIDs/);
   }
   assert.throws(() => numberMoveSql({ ...plan, to: A }), /already in that workspace/);
 });
 
-test("the move never deletes", () => {
+test("a move never deletes", () => {
   assert.doesNotMatch(numberMoveSql({ accountId: A, from: A, to: B, movedBy: A }), /\b(DELETE|TRUNCATE|DROP)\b/i);
 });

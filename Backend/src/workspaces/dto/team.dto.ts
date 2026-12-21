@@ -66,6 +66,13 @@ export class MoveNumberDto {
   fromWorkspaceId!: string;
 }
 
+/** The move the owner was shown and wants back. */
+export class UndoNumberMoveDto {
+  @Transform(trim)
+  @IsUUID("all", { message: "Open the page again and retry." })
+  moveId!: string;
+}
+
 export class AcceptInvitationDto {
   @Transform(trim)
   @IsString()
