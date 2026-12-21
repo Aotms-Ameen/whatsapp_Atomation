@@ -311,11 +311,18 @@ export class WorkspacesService {
     return canViewDirectory(this.aotmsWorkspaceId, context, home?.ownerId);
   }
 
-  async directory(claims: AuthClaims) {
+  /** AOTMS's recorded owner, acting in AOTMS's own workspace, or a refusal. */
+  async requireDirectoryOwner(
+    claims: AuthClaims,
+    refusal = "Only the AOTMS workspace owner can do this.",
+  ): Promise<WorkspaceContext> {
     const context = await this.primaryFor(claims);
-    if (!(await this.isDirectoryOwner(context))) {
-      throw new ForbiddenException("Only the AOTMS workspace owner can view this directory.");
-    }
+    if (!(await this.isDirectoryOwner(context))) throw new ForbiddenException(refusal);
+    return context;
+  }
+
+  async directory(claims: AuthClaims) {
+    await this.requireDirectoryOwner(claims, "Only the AOTMS workspace owner can view this directory.");
     const rows = await this.prisma.workspace.findMany({
       orderBy: [{ name: "asc" }, { id: "asc" }],
       select: {

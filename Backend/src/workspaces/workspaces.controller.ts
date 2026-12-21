@@ -20,10 +20,12 @@ import {
   AcceptInvitationDto,
   ChangeMemberRoleDto,
   InviteMemberDto,
+  MoveNumberDto,
   SetRolePermissionsDto,
   TransferOwnershipDto,
   UpdateMemberProfileDto,
 } from "./dto/team.dto";
+import { NumberMoveService } from "./number-move.service";
 import { Roles } from "./workspace-roles.decorator";
 import { WorkspaceRolesGuard } from "./workspace-roles.guard";
 import { WorkspacesService } from "./workspaces.service";
@@ -38,7 +40,10 @@ import { WorkspacesService } from "./workspaces.service";
 @Controller("v1/workspaces")
 @UseGuards(SupabaseAuthGuard, WorkspaceRolesGuard)
 export class WorkspacesController {
-  constructor(private readonly workspaces: WorkspacesService) {}
+  constructor(
+    private readonly workspaces: WorkspacesService,
+    private readonly numberMove: NumberMoveService,
+  ) {}
 
   /** GET /api/v1/workspaces — the workspace, its members and pending invites. */
   @Get()
@@ -62,6 +67,23 @@ export class WorkspacesController {
   @Roles("OWNER")
   directory(@CurrentUser() claims: AuthClaims) {
     return this.workspaces.directory(claims);
+  }
+
+  /** GET /api/v1/workspaces/number-move: where AOTMS's number is, and what would move. */
+  @Get("number-move")
+  @Header("Cache-Control", "private, no-store")
+  @Roles("OWNER")
+  numberMovePreview(@CurrentUser() claims: AuthClaims) {
+    return this.numberMove.preview(claims);
+  }
+
+  /** POST /api/v1/workspaces/number-move: brings it to AOTMS's workspace. */
+  @Post("number-move")
+  @HttpCode(200)
+  @Roles("OWNER")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  moveNumber(@CurrentUser() claims: AuthClaims, @Body() dto: MoveNumberDto) {
+    return this.numberMove.move(claims, dto.fromWorkspaceId);
   }
 
   /**

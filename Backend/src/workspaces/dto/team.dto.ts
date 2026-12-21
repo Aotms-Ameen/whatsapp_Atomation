@@ -59,6 +59,13 @@ export class TransferOwnershipDto {
   userId!: string;
 }
 
+/** The workspace the owner was shown as holding the number. */
+export class MoveNumberDto {
+  @Transform(trim)
+  @IsUUID("all", { message: "Open the page again and retry." })
+  fromWorkspaceId!: string;
+}
+
 export class AcceptInvitationDto {
   @Transform(trim)
   @IsString()

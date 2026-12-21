@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useAccess } from "@/components/workspace/access-provider";
 import { request } from "@/lib/api/http";
@@ -50,10 +51,16 @@ function Directory() {
           <h2 className="text-lg font-semibold">WhatsApp workspaces</h2>
           <p className="text-sm text-muted-foreground">Owner view · Workspace plans and activity. Manage CRM billing below.</p>
         </div>
-        <button type="button" disabled={busy} onClick={refresh}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
-          {busy ? "Loading…" : rows ? "Refresh" : "View workspaces"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/workspace/aotms/move-number"
+            className="rounded-lg border px-4 py-2 text-sm font-medium">
+            Move AOTMS number
+          </Link>
+          <button type="button" disabled={busy} onClick={refresh}
+            className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
+            {busy ? "Loading…" : rows ? "Refresh" : "View workspaces"}
+          </button>
+        </div>
       </div>
       {error && <p role="alert">Could not load workspaces. Check your owner access and try again.</p>}
       {rows && shown && <>
