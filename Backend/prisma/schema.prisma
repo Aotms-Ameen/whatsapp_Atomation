@@ -1412,3 +1412,21 @@ model WebhookHandshake {
 
   @@map("webhook_handshakes")
 }
+
+/// One move of AOTMS's number between workspaces, kept so it can be undone.
+/// No relations on purpose; see `workspaces/number-move.ts`.
+model NumberMove {
+  id              String    @id @default(uuid()) @db.Uuid
+  accountId       String    @map("account_id") @db.Uuid
+  fromWorkspaceId String    @map("from_workspace_id") @db.Uuid
+  toWorkspaceId   String    @map("to_workspace_id") @db.Uuid
+  movedByUserId   String    @map("moved_by_user_id") @db.Uuid
+  movedAt         DateTime  @default(now()) @map("moved_at")
+  /// Ids and switches as they were. Never customer content.
+  before          Json
+  undoneAt        DateTime? @map("undone_at")
+  undoneByUserId  String?   @map("undone_by_user_id") @db.Uuid
+
+  @@index([accountId, movedAt])
+  @@map("number_moves")
+}

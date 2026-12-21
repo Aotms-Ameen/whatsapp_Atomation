@@ -23,6 +23,7 @@ import {
   MoveNumberDto,
   SetRolePermissionsDto,
   TransferOwnershipDto,
+  UndoNumberMoveDto,
   UpdateMemberProfileDto,
 } from "./dto/team.dto";
 import { NumberMoveService } from "./number-move.service";
@@ -84,6 +85,15 @@ export class WorkspacesController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   moveNumber(@CurrentUser() claims: AuthClaims, @Body() dto: MoveNumberDto) {
     return this.numberMove.move(claims, dto.fromWorkspaceId);
+  }
+
+  /** POST /api/v1/workspaces/number-move/undo: sends it back where it came from. */
+  @Post("number-move/undo")
+  @HttpCode(200)
+  @Roles("OWNER")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  undoNumberMove(@CurrentUser() claims: AuthClaims, @Body() dto: UndoNumberMoveDto) {
+    return this.numberMove.undo(claims, dto.moveId);
   }
 
   /**

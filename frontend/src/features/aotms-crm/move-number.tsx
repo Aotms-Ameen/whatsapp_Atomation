@@ -18,10 +18,21 @@ interface View {
   chatbots: number;
   members: number;
   membersOutside: number;
+  undo: {
+    moveId: string;
+    toName: string;
+    movedAt: string;
+    newChats: number;
+    newMessages: number;
+    blocked: boolean;
+  } | null;
 }
 
 const PATH = "/v1/workspaces/number-move";
 const count = (value: number) => value.toLocaleString("en-IN");
+const india = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",
+});
 const people = (value: number) => (value === 1 ? "1 person" : `${count(value)} people`);
 
 export function MoveNumber() {
@@ -38,7 +49,7 @@ function OwnerView() {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [moved, setMoved] = useState(false);
+  const [done, setDone] = useState<"moved" | "undone" | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -56,16 +67,13 @@ function OwnerView() {
     return () => { live = false; };
   }, []);
 
-  async function move() {
-    if (!view?.from || moving) return;
+  async function send(kind: "moved" | "undone", path: string, body: object) {
+    if (moving) return;
     setMoving(true);
     setError(null);
     try {
-      setView(await request<View>(PATH, {
-        method: "POST",
-        body: JSON.stringify({ fromWorkspaceId: view.from.id }),
-      }));
-      setMoved(true);
+      setView(await request<View>(path, { method: "POST", body: JSON.stringify(body) }));
+      setDone(kind);
     } catch (cause) {
       setError(sentence(cause));
     } finally {
@@ -96,8 +104,19 @@ function OwnerView() {
 
           {view.state === "here" ? (
             <p role="status" className="rounded-xl border border-green-300 bg-green-50 p-4 text-sm text-green-900">
-              {moved ? "Done. The number is now in AOTMS" : "This number is already in AOTMS"}, with {count(view.chats)} chats and {count(view.messages)} messages.{" "}
+              {done === "moved" ? "Done. The number is now in AOTMS" : "This number is already in AOTMS"}, with {count(view.chats)} chats and {count(view.messages)} messages.{" "}
               <Link className="underline" href="/workspace/inbox">Open the Inbox</Link>
+            </p>
+          ) : null}
+
+          {view.undo ? (
+            <Undo asking={asking} moving={moving} onAsk={setAsking} undo={view.undo}
+              onUndo={(moveId) => send("undone", `${PATH}/undo`, { moveId })} />
+          ) : null}
+
+          {view.from && done === "undone" ? (
+            <p role="status" className="rounded-xl border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+              Undone. The number and its chats are back in “{view.from.name}”.
             </p>
           ) : null}
 
@@ -134,9 +153,9 @@ function OwnerView() {
 
           {view.state === "ready" && asking ? (
             <div className="space-y-3 rounded-xl border p-4">
-              <p className="text-sm font-medium">Move {view.number} from “{view.from?.name}” to AOTMS now? There is no undo button.</p>
+              <p className="text-sm font-medium">Move {view.number} from “{view.from?.name}” to AOTMS now? You can undo this from this page.</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={moving} onClick={move} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
+                <button type="button" disabled={moving} onClick={() => view.from && send("moved", PATH, { fromWorkspaceId: view.from.id })} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60">
                   {moving ? "Moving…" : "Yes, move it"}
                 </button>
                 <button type="button" disabled={moving} onClick={() => setAsking(false)} className="rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60">Cancel</button>
@@ -146,6 +165,41 @@ function OwnerView() {
         </>
       )}
     </section>
+  );
+}
+
+function Undo({ undo, asking, moving, onAsk, onUndo }: {
+  undo: NonNullable<View["undo"]>;
+  asking: boolean;
+  moving: boolean;
+  onAsk: (asking: boolean) => void;
+  onUndo: (moveId: string) => void;
+}) {
+  return (
+    <div className="space-y-3 rounded-xl border p-4 text-sm">
+      <p>Moved from “{undo.toName}” on {india.format(new Date(undo.movedAt))}. If that was a mistake, you can put everything back.</p>
+      {undo.blocked ? (
+        <p role="alert" className="text-amber-900">A campaign is still sending or scheduled on this number. Stop it first, then undo.</p>
+      ) : asking ? (
+        <>
+          <p className="font-medium">Send the number and all its chats back to “{undo.toName}”?</p>
+          <ul className="list-disc space-y-1.5 pl-5">
+            {undo.newMessages > 0 ? (
+              <li>{count(undo.newMessages)} new {undo.newMessages === 1 ? "message" : "messages"} since the move{undo.newChats > 0 ? `, including ${count(undo.newChats)} new ${undo.newChats === 1 ? "chat" : "chats"},` : ""} will go back too.</li>
+            ) : null}
+            <li>The chatbot there stays switched off, so customers never get two answers.</li>
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={moving} onClick={() => onUndo(undo.moveId)} className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-60">
+              {moving ? "Undoing…" : "Yes, undo it"}
+            </button>
+            <button type="button" disabled={moving} onClick={() => onAsk(false)} className="rounded-lg border px-4 py-2 font-medium disabled:opacity-60">Cancel</button>
+          </div>
+        </>
+      ) : (
+        <button type="button" onClick={() => onAsk(true)} className="rounded-lg border px-4 py-2 font-medium">Undo the move</button>
+      )}
+    </div>
   );
 }
 

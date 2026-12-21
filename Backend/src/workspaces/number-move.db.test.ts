@@ -17,7 +17,7 @@ const url = process.env.TEST_DATABASE_URL;
 const local = Boolean(url && ["localhost", "127.0.0.1"].includes(new URL(url).hostname));
 
 async function world(prisma: PrismaClient) {
-  await prisma.$executeRawUnsafe("TRUNCATE users, workspaces, whatsapp_accounts, channel_accounts, agent_runs CASCADE");
+  await prisma.$executeRawUnsafe("TRUNCATE users, workspaces, whatsapp_accounts, channel_accounts, agent_runs, number_moves CASCADE");
   const [owner, staff, outsider] = await Promise.all(
     ["owner", "staff", "outsider"].map((name) =>
       prisma.user.create({ data: { id: randomUUID(), email: `${name}@example.test` } })),
@@ -132,7 +132,7 @@ test("moving the number on a real database", { skip: !local }, async (t) => {
     assert.deepEqual(await w.as(w.owner.id).preview(claims), {
       state: "ready", number: "+91 80199 74443", name: null, connected: true,
       from: { id: w.old.id, name: "old" },
-      chats: 4, messages: 8, chatbots: 1, members: 2, membersOutside: 1,
+      chats: 4, messages: 8, chatbots: 1, members: 2, membersOutside: 1, undo: null,
     });
     assert.deepEqual(await snapshot(prisma), before);
   });
@@ -234,5 +234,102 @@ test("moving the number on a real database", { skip: !local }, async (t) => {
     assert.equal((await w.as(w.owner.id).preview(claims)).chats, 4);
     // And pressing again afterwards is harmless.
     assert.equal((await w.as(w.owner.id).move(claims, w.old.id)).state, "here");
+  });
+
+  const settled = async () => {
+    // `updated_at` moves on, chatbots stay off and a skipped run stays skipped;
+    // everything else has to match to the letter.
+    const strip = async (table: string, drop: string[]) =>
+      prisma.$queryRawUnsafe(
+        `SELECT (to_jsonb(x) - '{${["updated_at", ...drop].join(",")}}'::text[])::text AS t FROM ${table} x ORDER BY 1`,
+      );
+    return {
+      whatsapp: await strip("whatsapp_accounts", []), channel: await strip("channel_accounts", []),
+      contacts: await strip("contacts", []), chats: await strip("conversations", []),
+      messages: await strip("messages", []), agents: await strip("agents", ["is_active"]),
+      flows: await strip("bot_flows", []), runs: await strip("agent_runs", ["status", "reason"]),
+      tasks: await strip("follow_up_tasks", []), alerts: await strip("lead_alerts", []),
+      campaigns: await strip("campaigns", []), recipients: await strip("campaign_recipients", []),
+    };
+  };
+
+  await t.test("undo puts back exactly what the move changed", async () => {
+    const w = await world(prisma);
+    const service = w.as(w.owner.id);
+    const before = await settled();
+    const moved = await service.move(claims, w.old.id);
+    assert.notDeepEqual(await settled(), before);
+    assert.equal(moved.undo!.toName, "old");
+    assert.deepEqual([moved.undo!.newChats, moved.undo!.newMessages, moved.undo!.blocked], [0, 0, false]);
+
+    const view = await service.undo(claims, moved.undo!.moveId);
+    assert.deepEqual([view.state, view.from!.id, view.undo], ["ready", w.old.id, null]);
+    assert.deepEqual(await settled(), before);
+    assert.equal((await prisma.agent.findUniqueOrThrow({ where: { id: w.agent.id } })).isActive, false);
+
+    // One undo per move, and the number can be moved and brought back again.
+    await assert.rejects(service.undo(claims, moved.undo!.moveId), /Something changed/);
+    const again = await service.move(claims, w.old.id);
+    assert.notEqual(again.undo!.moveId, moved.undo!.moveId);
+    await service.undo(claims, again.undo!.moveId);
+    assert.deepEqual(await settled(), before);
+  });
+
+  await t.test("chats that arrived after the move go back too, and used copies are kept", async () => {
+    const w = await world(prisma);
+    const service = w.as(w.owner.id);
+    const moved = await service.move(claims, w.old.id);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const late = await prisma.contact.create({ data: { workspaceId: w.home.id, waId: "2001" } });
+    const lateChat = await prisma.conversation.create({
+      data: {
+        workspaceId: w.home.id, accountId: w.ours.id, contactId: late.id, assignedToUserId: w.owner.id,
+        messages: { create: { workspaceId: w.home.id, direction: "INBOUND", body: "late" } },
+      },
+    });
+    const copy = await prisma.contact.findFirstOrThrow({ where: { workspaceId: w.home.id, waId: "1003" } });
+    await prisma.contact.update({ where: { id: copy.id }, data: { tags: ["mine"] } });
+
+    const { undo } = await service.preview(claims);
+    assert.deepEqual([undo!.newChats, undo!.newMessages], [1, 1]);
+    await service.undo(claims, moved.undo!.moveId);
+
+    const back = await prisma.conversation.findUniqueOrThrow({ where: { id: lateChat.id }, include: { contact: true, messages: true } });
+    assert.deepEqual(
+      [back.workspaceId, back.contact.workspaceId, back.messages[0]!.workspaceId, back.assignedToUserId],
+      [w.old.id, w.old.id, w.old.id, null],
+    );
+    const left = await prisma.contact.findMany({ where: { workspaceId: w.home.id }, orderBy: { waId: "asc" } });
+    assert.deepEqual(left.map((c) => c.waId), ["1002", "1003"]);
+  });
+
+  await t.test("undo is refused to others, for a stale page, during a campaign, and rolls back", async () => {
+    const w = await world(prisma);
+    const service = w.as(w.owner.id);
+    const { undo } = await service.move(claims, w.old.id);
+    const before = await snapshot(prisma);
+    for (const user of [w.staff, w.outsider]) {
+      await assert.rejects(w.as(user.id).undo(claims, undo!.moveId), /Only the AOTMS workspace owner/);
+    }
+    await assert.rejects(service.undo(claims, randomUUID()), /Something changed/);
+    await prisma.$executeRawUnsafe("ALTER TABLE lead_alerts ADD CONSTRAINT boom CHECK (workspace_id <> '" + w.old.id + "')");
+    try {
+      await assert.rejects(service.undo(claims, undo!.moveId), /nothing was changed/);
+    } finally {
+      await prisma.$executeRawUnsafe("ALTER TABLE lead_alerts DROP CONSTRAINT boom");
+    }
+    assert.deepEqual(await snapshot(prisma), before);
+
+    const template = await prisma.messageTemplate.create({
+      data: { workspaceId: w.home.id, name: "t", language: "en", category: "UTILITY", components: [] },
+    });
+    await prisma.campaign.create({
+      data: {
+        workspaceId: w.home.id, name: "c", status: "RUNNING", templateId: template.id, templateName: "t",
+        templateLanguage: "en", templateCategory: "UTILITY", whatsappAccountId: w.ours.id,
+      },
+    });
+    assert.equal((await service.preview(claims)).undo!.blocked, true);
+    await assert.rejects(service.undo(claims, undo!.moveId), /campaign is still sending/);
   });
 });
