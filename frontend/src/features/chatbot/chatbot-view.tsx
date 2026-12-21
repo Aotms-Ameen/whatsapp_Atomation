@@ -22,6 +22,7 @@ import {
 import { EmptyState } from "@/components/workspace/empty-state";
 import { PageHeader } from "@/components/workspace/page-header";
 import { getNavItem } from "@/config/workspace-nav";
+import { useAccess } from "@/components/workspace/access-provider";
 import { useWorkspaceRole } from "@/hooks/use-workspace-role";
 import {
   cardLabel,
@@ -48,6 +49,7 @@ import {
   type ShiftMode,
   type ShiftRepairs,
 } from "./api";
+import { aotmsMenu } from "./aotms-menu";
 import { CardEditor } from "./components/card-editor";
 import { CardList } from "./components/card-list";
 import { RuleList } from "./components/rule-list";
@@ -188,6 +190,7 @@ export function ChatbotView() {
     retry: retryRole,
   } = useWorkspaceRole();
   const canManage = role === "OWNER";
+  const { crmLinked } = useAccess();
 
   const roleNote =
     roleStatus === "loading"
@@ -344,6 +347,16 @@ export function ChatbotView() {
       cards: [...flow.cards, card],
     }));
     setSelectedCardId(card.id);
+  }
+
+  /** Fills the editor with AOTMS's menu. Nothing reaches a customer until Save. */
+  function loadAotmsMenu(): void {
+    if (!agentId) return;
+
+    const menu = aotmsMenu(agentId);
+
+    edit((flow) => ({ ...menu, id: flow.id }));
+    setSelectedCardId(menu.rootCardId);
   }
 
   function updateCard(next: BotCard): void {
@@ -783,10 +796,18 @@ export function ChatbotView() {
               title="No cards yet"
               action={
                 canManage ? (
-                  <Button onClick={addCard} size="sm" type="button" variant="brand">
-                    <Plus />
-                    Add the first card
-                  </Button>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={addCard} size="sm" type="button" variant="brand">
+                      <Plus />
+                      Add the first card
+                    </Button>
+                    {crmLinked ? (
+                      <Button onClick={loadAotmsMenu} size="sm" type="button" variant="outline">
+                        <Bot />
+                        Load the AOTMS menu
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : (
                   <p className="text-[11.5px] text-muted-foreground">{roleNote}</p>
                 )
