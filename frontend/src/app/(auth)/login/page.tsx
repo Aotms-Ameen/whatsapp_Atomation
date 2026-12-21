@@ -42,7 +42,7 @@ export default function LoginPage({
   searchParams: Promise<Search>;
 }) {
   return (
-    <AuthShell>
+    <AuthShell login>
       <Suspense fallback={<LoginForm />}>
         <LoginStep searchParams={searchParams} />
       </Suspense>

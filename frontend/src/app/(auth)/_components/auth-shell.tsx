@@ -1,26 +1,18 @@
 import { Suspense, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MessageCircle } from "lucide-react";
 
 import { EmbedBridge } from "@/components/workspace/shell/embed-bridge";
 import { site } from "@/config/site";
 
-/**
- * Frame shared by every auth screen: a white sheet, a faint warm wash at the top
- * that pulls the eye down to the card, the wordmark, and one card. The
- * marketing navbar is dropped deliberately — sign-in should read as a document,
- * not a second landing page.
- *
- * `data-theme="sheet"` is what makes the screen pure white: the app palette
- * is a warm pearl sheet, and a sign-in page reads better as plain paper. Every
- * surface inside — card, border, field fill, muted ink — follows from that
- * block.
- */
-export function AuthShell({ children }: { children: ReactNode }) {
+import './product-login.css';
+
+export function AuthShell({ children, login = false }: { children: ReactNode; login?: boolean }) {
   return (
     <main
-      className="relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-16"
+      data-product={login ? "whatsapp" : undefined}
+      className={login ? "relative isolate ap-login" : "relative isolate flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-5 py-16"}
       data-theme="sheet"
     >
       {/* Framed in whatsapp.aotms.com, tells the parent the frame is on a
@@ -47,7 +39,19 @@ export function AuthShell({ children }: { children: ReactNode }) {
         Back to site
       </Link>
 
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-8">
+      {login && <aside className="ap-intro" aria-label="WhatsApp CRM">
+        <div className="ap-tag"><MessageCircle size={22}/> WhatsApp CRM</div>
+        <h2>One inbox for every customer chat.</h2>
+        <p>Assign conversations, reply to enquiries and keep track of follow-ups with your team.</p>
+        <div className="ap-demo">
+          <header><MessageCircle size={21}/> Priya <small>Sample chat</small></header>
+          <div className="ap-msg">Can I book a demo for tomorrow?</div>
+          <div className="ap-msg out">Of course. Does 11 AM work for you? ✓✓</div>
+          <div className="ap-msg">Yes, thank you!</div>
+          <div className="ap-msg out">Booked for 11 AM. See you then! ✓✓</div>
+        </div>
+      </aside>}
+      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-8 justify-self-center">
         {/* No plate behind the mark any more: the ivory one existed because the
             wordmark's orange vanished on the old burnt field, and on white it
             would only be a rectangle around a white box. */}
