@@ -188,7 +188,13 @@ export function BlastingView() {
   React.useEffect(() => {
     let active = true;
     fetchAll(false).then(
-      (data) => active && apply(data),
+      (data) => {
+        if (!active) return;
+        apply(data);
+        // "Message" on the Campaigns page opens a campaign here, with nobody picked.
+        const asked = new URLSearchParams(window.location.search).get("campaign");
+        if (asked && data.campaigns.some((c) => c.key === asked)) setCampaign(asked);
+      },
       (error) => active && fail(error),
     );
     return () => {
