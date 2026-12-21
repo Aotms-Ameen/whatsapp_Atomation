@@ -559,7 +559,7 @@ export class WhatsAppService {
       // hand-made connection subscribes nothing by itself — so this is what
       // stops a verified callback URL from receiving zero messages.
       try {
-        await this.meta.subscribeApp({
+        await this.meta.ensureSubscribed({
           version,
           businessAccountId: businessId,
           token,
@@ -734,10 +734,11 @@ export class WhatsAppService {
     const businessName = await this.readBusinessName(version, input.wabaId, token);
 
     try {
-      await this.meta.subscribeApp({
+      await this.meta.ensureSubscribed({
         version,
         businessAccountId: input.wabaId,
         token,
+        appId: app.appId,
       });
     } catch (error) {
       throw new BadGatewayException(
