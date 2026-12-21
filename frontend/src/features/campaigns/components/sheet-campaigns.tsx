@@ -12,16 +12,16 @@ import { cn } from "@/lib/utils";
 
 /**
  * AOTMS's Meta ad campaigns, as they arrive through Integrations → Google
- * Sheets. The CRM reads every connected sheet about every three minutes; this
- * list re-reads the CRM each minute, so it follows without a page refresh.
+ * Sheets. The CRM looks at every connected sheet each 10 seconds, for new leads and new
+ * tabs; this list re-reads the CRM as often, so it follows without a page refresh.
  *
  * Nothing is stored here, and only AOTMS's own workspace mounts it: a client
  * must never see AOTMS's campaigns. The CRM also checks each request.
  */
 
-const REFRESH_MS = 60_000;
-/** Several missed sheet reads in a row: the sheet is no longer connected. */
-const LIVE_MS = 20 * 60_000;
+const REFRESH_MS = 10_000;
+/** The CRM reads every tab in full each 10 minutes; two missed reads mean it cannot. */
+const SYNCED_MS = 25 * 60_000;
 
 interface SheetCampaign {
   campaign: string;
@@ -93,8 +93,8 @@ export function SheetCampaigns({ attempt }: { attempt: number }) {
           </h2>
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             {rows
-              ? `${rows.length} campaigns · ${total.toLocaleString("en-IN")} leads. Updates by itself.`
-              : "Live from Integrations."}
+              ? `${rows.length} campaigns · ${total.toLocaleString("en-IN")} leads. New leads and new tabs in your Google Sheets appear by themselves.`
+              : "From Integrations → Google Sheets."}
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
@@ -126,14 +126,14 @@ export function SheetCampaigns({ attempt }: { attempt: number }) {
             empty={
               <EmptyState
                 className="border-0 bg-transparent py-6"
-                description="Connect a Google Sheet in Integrations and each tab becomes a campaign here."
+                description="Connect a Google Sheet in Integrations and each connected tab becomes a campaign here."
                 icon={FileSpreadsheet}
                 title="No sheet campaigns yet"
               />
             }
             rows={rows.map((row) => {
               const synced = row.lastSynced ? new Date(row.lastSynced).getTime() : 0;
-              const live = synced > 0 && readAt - synced < LIVE_MS;
+              const current = synced > 0 && readAt - synced < SYNCED_MS;
               return [
                 <span className="text-[13.5px] font-medium text-foreground" key="name">
                   {labelOf(row.campaign)}
@@ -150,9 +150,9 @@ export function SheetCampaigns({ attempt }: { attempt: number }) {
                 >
                   <span
                     aria-hidden
-                    className={cn("size-1.5 rounded-full", live ? "bg-emerald-500" : "bg-amber-500")}
+                    className={cn("size-1.5 rounded-full", current ? "bg-emerald-500" : "bg-amber-500")}
                   />
-                  {live ? "Live · " : synced ? "Not updating · " : "No leads yet"}
+                  {current ? "Sheet synced · " : synced ? "Sheet not synced · " : "No leads yet"}
                   {synced ? ago(readAt - synced) : ""}
                 </span>,
                 <span className="block text-right" key="send">
