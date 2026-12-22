@@ -74,7 +74,9 @@ export async function updateSession(request: NextRequest) {
           }
           response = forward();
           for (const { name, value, options } of cookiesToSet) {
-            response.cookies.set(name, value, options);
+            const temporary = request.cookies.get("aotms_session_mode")?.value === "browser";
+            response.cookies.set(name, value, temporary && value && options.maxAge !== 0
+              ? { ...options, maxAge: undefined, expires: undefined } : options);
           }
         },
       },

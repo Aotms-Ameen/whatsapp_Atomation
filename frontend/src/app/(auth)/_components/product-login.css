@@ -44,3 +44,23 @@
 .ap-signin button[type="submit"]:hover {background:#074e3e}
 .ap-signin a {color:var(--accent)}
 @media(max-width:850px){.ap-signin{grid-row:1}}
+
+.ap-intro h2 em {color:#08785a;font-style:normal}
+.wa-avatar {display:grid;place-items:center;border-radius:50%;width:36px;height:36px;background:#c8efdf}
+.wa-story {background:linear-gradient(145deg,#fff,#f3fbf7)}
+.wa-booked {display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:16px;padding-top:15px;border-top:1px solid #cce5d9;color:#086046}
+@media (prefers-reduced-motion:no-preference) {
+  .wa-story .ap-msg,.wa-booked,.ap-intro h2 em {animation:wa-arrive .38s ease-out backwards}
+  .wa-story .ap-msg:nth-of-type(2){animation-delay:.85s}
+  .wa-story .ap-msg:nth-of-type(3){animation-delay:1.75s}
+  .wa-story .ap-msg:nth-of-type(4){animation-delay:2.65s}
+  .wa-booked,.ap-intro h2 em {animation-delay:3.35s}
+  @keyframes wa-arrive {from{opacity:0;transform:translateY(9px) scale(.97)}to{opacity:1;transform:none}}
+}
+.ap-signin-heading span{background:#102638;color:white;letter-spacing:.1em;text-transform:uppercase;transform:rotate(5deg)}
+.ap-signin input:not([type=checkbox]){border-radius:16px;min-height:48px;background:linear-gradient(white,#ecf6fb)}
+.ap-signin button[type=submit],.ap-signin form>button:last-child{border-radius:99px;min-height:48px;font-size:16px}
+.ap-signin .wa-options {display:grid;gap:10px;font-size:14px}
+.wa-options label{display:flex;align-items:center;gap:9px}
+.wa-options input{width:17px;height:17px;accent-color:#09634e}
+.wa-options a{font-weight:650}
