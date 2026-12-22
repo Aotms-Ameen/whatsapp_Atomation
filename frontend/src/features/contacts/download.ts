@@ -1,5 +1,5 @@
-/** The columns the import reads, in the order the template shows them. */
-export const CONTACT_TEMPLATE_CSV = "First name,Phone,Email,Identity\r\n";
+/** The columns the address-book import reads, in template order. */
+export const CONTACT_TEMPLATE_CSV = "Name,Phone,Email,Labels\r\n";
 
 /** Hands the browser a text file without keeping the object URL alive. */
 export function downloadTextFile(

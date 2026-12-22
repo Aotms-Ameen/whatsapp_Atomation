@@ -761,45 +761,50 @@
   background:
     radial-gradient(
       135% 46% at 28% 0%,
-      rgba(128, 179, 255, 0.54) 0%,
-      rgba(56, 102, 198, 0.3) 34%,
+      rgba(128, 179, 255, 0.56) 0%,
+      rgba(56, 102, 198, 0.32) 34%,
       transparent 68%
+    ),
+    radial-gradient(
+      95% 32% at 15% 100%,
+      rgba(249, 115, 22, 0.2) 0%,
+      transparent 70%
     ),
     linear-gradient(
       180deg,
-      #3459a3 0%,
-      #1e3361 22%,
-      #121b2e 48%,
-      #0c1018 76%,
-      #080a0f 100%
+      rgba(48, 84, 158, 0.94) 0%,
+      rgba(28, 49, 94, 0.95) 24%,
+      rgba(17, 26, 46, 0.96) 50%,
+      rgba(11, 15, 24, 0.97) 78%,
+      rgba(8, 10, 15, 0.98) 100%
     );
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    inset 1px 0 0 rgba(255, 255, 255, 0.14),
-    18px 0 46px -24px rgba(10, 16, 32, 0.6);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    18px 0 46px -24px rgba(10, 16, 32, 0.62);
 }
 
 @utility aurora-nav-pill {
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.11) 0%,
-    rgba(255, 255, 255, 0.045) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 0 0 1px rgba(255, 255, 255, 0.07);
+  background: transparent;
+  box-shadow: none;
 }
 
 @utility aurora-nav-pill-hover {
   background: linear-gradient(
     180deg,
-    rgba(166, 204, 255, 0.38) 0%,
-    rgba(104, 150, 232, 0.22) 100%
+    rgba(186, 216, 255, 0.3) 0%,
+    rgba(116, 162, 240, 0.16) 55%,
+    rgba(255, 255, 255, 0.08) 100%
   );
+  -webkit-backdrop-filter: blur(16px) saturate(175%);
+  backdrop-filter: blur(16px) saturate(175%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.24),
-    0 10px 22px -12px rgba(74, 134, 245, 0.6);
+    inset 0 1px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 1px rgba(255, 255, 255, 0.22),
+    0 12px 26px -12px rgba(59, 130, 246, 0.55);
 }
 
 @utility aurora-search-pill {
@@ -825,7 +830,6 @@
 }
 
 .aurora-nav-active {
-  position: relative;
   background-color: #ffffff;
   color: #0f172a;
   box-shadow: -8px 8px 22px -12px rgba(0, 0, 0, 0.45);

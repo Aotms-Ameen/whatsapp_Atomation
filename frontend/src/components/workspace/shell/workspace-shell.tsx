@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,7 +14,6 @@ import {
   MoreHorizontal,
   Plus,
   Search,
-  Sparkles,
 } from "lucide-react";
 
 import {
@@ -281,25 +281,23 @@ function AuroraSidebarSurface({
     >
       {/* Left dark-glass navigation column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header: Brand + Collapse toggle */}
-        <div className="flex shrink-0 items-center gap-2.5 px-2.5 pt-2 pb-3">
+        {/* Header: Brand Logo + Collapse toggle */}
+        <div className="flex shrink-0 items-center justify-between gap-2 px-2.5 pt-2.5 pb-3">
           <Link
             href="/workspace"
             onClick={onNavigate}
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-linear-to-b from-white/30 to-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.55),0_6px_14px_-6px_rgba(0,0,0,0.4)] ring-1 ring-white/25 transition-transform hover:scale-105"
             aria-label={`${brandTitle} workspace`}
+            className="inline-flex min-w-0 items-center rounded-xl bg-white/95 px-2.5 py-1.5 shadow-[0_6px_16px_-8px_rgba(0,0,0,0.45)] ring-1 ring-white/80 transition hover:bg-white"
           >
-            <Sparkles className="size-4.5 text-white" aria-hidden="true" />
+            <Image
+              src={site.logo.src}
+              alt={site.logo.alt}
+              width={site.logo.width}
+              height={site.logo.height}
+              priority
+              className="h-6 w-auto object-contain"
+            />
           </Link>
-
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[14.5px] font-semibold tracking-tight text-white">
-              {brandTitle}
-            </p>
-            <p className="truncate text-[11.5px] text-white/60">
-              WhatsApp workspace
-            </p>
-          </div>
 
           {onToggleCollapse ? (
             <button
@@ -307,7 +305,7 @@ function AuroraSidebarSurface({
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="grid size-7 shrink-0 place-items-center rounded-full bg-white/12 text-white/80 ring-1 ring-white/18 transition hover:bg-white/22 hover:text-white"
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-white/12 text-white/80 ring-1 ring-white/18 transition hover:bg-orange-500/85 hover:text-white hover:ring-orange-400"
             >
               <ChevronLeft className="size-3.5" />
             </button>
@@ -343,7 +341,7 @@ function AuroraSidebarSurface({
           <div className="aurora-pro-card flex items-center gap-2.5 rounded-full p-1.5 pr-2">
             <span
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400/12 text-amber-300 ring-1 ring-amber-300/35"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-orange-500/18 text-orange-400 ring-1 ring-orange-400/40"
             >
               <Crown className="size-4" />
             </span>
@@ -358,7 +356,7 @@ function AuroraSidebarSurface({
             <Link
               href="/workspace/billing"
               onClick={onNavigate}
-              className="shrink-0 rounded-full bg-linear-to-r from-[#f8de84] via-[#f2c459] to-[#e6ab3c] px-3 py-1.5 text-[11.5px] font-semibold text-slate-950 shadow-[0_6px_14px_-6px_rgba(245,197,85,0.75)] transition hover:brightness-105"
+              className="shrink-0 rounded-full bg-linear-to-r from-[#fb923c] via-[#f97316] to-[#ea580c] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-[0_6px_14px_-6px_rgba(249,115,22,0.8)] transition hover:brightness-110"
             >
               Upgrade
             </Link>
@@ -427,7 +425,7 @@ function WhiteActionRail({
           onClick={onNavigate}
           title="Campaigns"
           aria-label="Open campaigns"
-          className="grid size-9 place-items-center rounded-[13px] bg-linear-to-b from-[#2f6fed] to-[#1a50c8] text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.7)] transition hover:brightness-110"
+          className="grid size-9 place-items-center rounded-[13px] bg-linear-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_8px_18px_-6px_rgba(249,115,22,0.75)] transition hover:brightness-110"
         >
           <FolderPlus className="size-4" aria-hidden="true" />
         </Link>

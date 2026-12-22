@@ -44,6 +44,13 @@ export class CreateContactDto {
   @IsString()
   @Length(0, 120, { message: "An identity is at most 120 characters." })
   identity?: string;
+
+  /** Free-form address-book labels. Cleaned and capped by the service. */
+  @IsOptional()
+  @IsArray({ message: "Labels arrive as a list." })
+  @ArrayMaxSize(50, { message: "Keep labels to 50 entries or fewer." })
+  @IsString({ each: true, message: "Each label arrives as text." })
+  tags?: string[];
 }
 
 /** An edit sends only the fields it wants changed. Empty text clears a label. */
@@ -71,6 +78,24 @@ export class UpdateContactDto {
   @IsString()
   @Length(0, 120, { message: "An identity is at most 120 characters." })
   identity?: string;
+
+  @IsOptional()
+  @IsArray({ message: "Labels arrive as a list." })
+  @ArrayMaxSize(50, { message: "Keep labels to 50 entries or fewer." })
+  @IsString({ each: true, message: "Each label arrives as text." })
+  tags?: string[];
+}
+
+/**
+ * One sheet row for the workspace address book. Same phone/name/email/identity
+ * shape as a campaign row, plus free-form labels the import merges in.
+ */
+export class ImportContactRowDto extends RecipientRowDto {
+  @IsOptional()
+  @IsArray({ message: "Labels arrive as a list." })
+  @ArrayMaxSize(50, { message: "Keep labels to 50 entries or fewer." })
+  @IsString({ each: true, message: "Each label arrives as text." })
+  tags?: string[];
 }
 
 /** The same row shape campaign lists use, so a sheet imports identically. */
@@ -81,6 +106,6 @@ export class ImportContactsDto {
     message: `One import carries at most ${MAX_IMPORT_ROWS} rows. Split the file and add the rest.`,
   })
   @ValidateNested({ each: true })
-  @Type(() => RecipientRowDto)
-  contacts!: RecipientRowDto[];
+  @Type(() => ImportContactRowDto)
+  contacts!: ImportContactRowDto[];
 }

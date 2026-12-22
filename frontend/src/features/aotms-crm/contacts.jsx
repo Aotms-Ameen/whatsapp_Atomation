@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { MessageCircle as WhatsApp, LoaderCircle as AotmsSpinner } from 'lucide-react';
 import { CRM_API_URL, storedCrmToken } from '@/lib/auth/crm-staff';
-import ContactsTour from '../contacts/contacts-tour';
+import ContactsTour from './contacts-tour';
 import {
   parseCsv,
   normalizePhoneInput,
@@ -39,7 +39,7 @@ import {
   pruneSelection,
   isAllSelected,
   isSomeSelected,
-} from '../contacts/contacts-logic';
+} from './contacts-logic';
 
 const TOUR_SEEN_KEY = 'aotms_contacts_tour_seen_v1';
 

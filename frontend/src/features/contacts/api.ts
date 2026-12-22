@@ -1,4 +1,5 @@
 import { ApiError, request } from "@/lib/api/http";
+import { emitContactsChanged } from "@/lib/contacts-sync";
 
 export { ApiError };
 
@@ -7,6 +8,8 @@ export { ApiError };
  *
  * Shapes mirror `ContactView` on the server (`Backend/src/contacts`). Contacts
  * arrive from the WhatsApp webhook, campaign list imports, or this screen.
+ * Every write broadcasts a change so an open Inbox refreshes its contact
+ * suggestions and recommended list immediately.
  */
 export interface Contact {
   id: string;
@@ -28,47 +31,69 @@ export interface ContactImportReport {
   invalid: { count: number; rows: { phone: string; reason: string }[] };
 }
 
-/** What the add/edit forms send. The server validates every field again. */
+/** What the address-book form sends. The server validates every field again. */
 export interface ContactDraft {
   name?: string;
   phone?: string;
   email?: string;
-  identity?: string;
+  tags?: string[];
+}
+
+/** One spreadsheet row as the import endpoint reads it. */
+export interface ContactImportRow {
+  name?: string;
+  phone: string;
+  email?: string;
+  tags?: string[];
 }
 
 export function fetchContacts(): Promise<{ contacts: Contact[] }> {
   return request<{ contacts: Contact[] }>("/v1/contacts", { method: "GET" });
 }
 
-export function createContact(draft: ContactDraft): Promise<{ contact: Contact }> {
-  return request<{ contact: Contact }>("/v1/contacts", {
+export async function createContact(draft: ContactDraft): Promise<{ contact: Contact }> {
+  const result = await request<{ contact: Contact }>("/v1/contacts", {
     method: "POST",
     body: JSON.stringify(draft),
   });
+
+  emitContactsChanged("contacts:create");
+  return result;
 }
 
-export function updateContact(
+export async function updateContact(
   id: string,
   draft: ContactDraft,
 ): Promise<{ contact: Contact }> {
-  return request<{ contact: Contact }>(`/v1/contacts/${id}`, {
+  const result = await request<{ contact: Contact }>(`/v1/contacts/${id}`, {
     method: "PATCH",
     body: JSON.stringify(draft),
   });
+
+  emitContactsChanged("contacts:update");
+  return result;
 }
 
-export function deleteContact(id: string): Promise<{ deleted: true }> {
-  return request<{ deleted: true }>(`/v1/contacts/${id}`, { method: "DELETE" });
+export async function deleteContact(id: string): Promise<{ deleted: true }> {
+  const result = await request<{ deleted: true }>(`/v1/contacts/${id}`, {
+    method: "DELETE",
+  });
+
+  emitContactsChanged("contacts:delete");
+  return result;
 }
 
 /** Import a spreadsheet's rows. Duplicates and invalid rows come back in the report. */
-export function importContacts(
-  contacts: { name?: string; phone: string; email?: string; identity?: string }[],
+export async function importContacts(
+  contacts: ContactImportRow[],
 ): Promise<ContactImportReport> {
-  return request<ContactImportReport>("/v1/contacts/import", {
+  const result = await request<ContactImportReport>("/v1/contacts/import", {
     method: "POST",
     body: JSON.stringify({ contacts }),
   });
+
+  emitContactsChanged("contacts:import");
+  return result;
 }
 
 /** The sentence to show for a failed contact request. */

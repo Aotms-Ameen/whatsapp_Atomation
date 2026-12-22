@@ -1,69 +1,61 @@
-// Run with Node 22.18+ from frontend: node --test tests/contacts-logic.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parseCsv,
-  normalizePhoneInput,
-  validatePhone,
-  validateEmail,
-  validatePhoneField,
+  normaliseLabels,
+  parseLabels,
   toWaId,
-  fromWaId,
   formatPhone,
+  composePhone,
+  splitPhone,
+  validateContactPhone,
+  validateOptionalEmail,
   parseContactRows,
   toImportRows,
+  displayName,
+  labelsOf,
+  isLegacyLabel,
+  initialsOf,
   filterContacts,
+  collectLabels,
+  groupContacts,
   toCsv,
-  toggleSelection,
-  setPageSelected,
-  pruneSelection,
-  isAllSelected,
-  isSomeSelected,
+  MAX_LABELS,
+  MAX_LABEL_LENGTH,
 } from "../src/features/contacts/contacts-logic.ts";
 
-test("parseCsv splits plain rows and handles CRLF", () => {
+test("parseCsv splits plain rows and handles CRLF and quoted cells", () => {
   assert.deepEqual(parseCsv("a,b\n1,2"), [["a", "b"], ["1", "2"]]);
   assert.deepEqual(parseCsv("a,b\r\n1,2\r\n"), [["a", "b"], ["1", "2"]]);
-});
-
-test("parseCsv keeps quoted commas, escaped quotes and newlines", () => {
   assert.deepEqual(
-    parseCsv('name,note\n"Kumar, R","said ""hi""\nthere"'),
-    [["name", "note"], ["Kumar, R", 'said "hi"\nthere']],
+    parseCsv('name,labels\n"Kumar, R","VIP; said ""hi""\nthere"'),
+    [["name", "labels"], ["Kumar, R", 'VIP; said "hi"\nthere']],
   );
-});
-
-test("parseCsv skips blank lines and rejects an unclosed quote", () => {
   assert.deepEqual(parseCsv("a,b\n\n1,2\n"), [["a", "b"], ["1", "2"]]);
   assert.throws(() => parseCsv('a,"b'), /Unclosed quote/);
 });
 
-test("normalizePhoneInput keeps 10 digits, drops +91 and caps length", () => {
-  assert.equal(normalizePhoneInput("98765 43210"), "9876543210");
-  assert.equal(normalizePhoneInput("+91 98765 43210"), "9876543210");
-  assert.equal(normalizePhoneInput("919876543210"), "9876543210");
-  assert.equal(normalizePhoneInput("987654321099"), "9876543210");
-  assert.equal(normalizePhoneInput("9198765432"), "9198765432");
-  assert.equal(normalizePhoneInput("91"), "91");
-  assert.equal(normalizePhoneInput("abc"), "");
+test("normaliseLabels trims, collapses spaces, dedupes case-insensitively and caps", () => {
+  assert.deepEqual(normaliseLabels([" VIP ", "vip", "  Whole   sale "]), ["VIP", "Whole sale"]);
+  assert.deepEqual(normaliseLabels(undefined), []);
+  assert.deepEqual(normaliseLabels(["", "   ", "New"]), ["New"]);
+
+  const many = Array.from({ length: 15 }, (_, index) => `Label ${index + 1}`);
+  assert.equal(normaliseLabels(many).length, MAX_LABELS);
+
+  const long = normaliseLabels(["x".repeat(80)])[0];
+  assert.equal(long.length, MAX_LABEL_LENGTH);
 });
 
-test("validatePhone enforces required, 10 digits and Indian first digit", () => {
-  assert.equal(validatePhone(""), "Mobile number is required (10 digits).");
-  assert.equal(validatePhone("98765"), "Exactly 10 digits required (5/10 entered).");
-  assert.equal(validatePhone("1234567890"), "Indian mobile numbers must start with 6, 7, 8, or 9.");
-  assert.equal(validatePhone("9876543210"), "");
-  for (const first of ["6", "7", "8", "9"]) {
-    assert.equal(validatePhone(`${first}000000000`), "");
-  }
-});
-
-test("validateEmail accepts valid addresses and explains invalid ones", () => {
-  assert.equal(validateEmail(""), "Email address is required.");
-  assert.equal(validateEmail("   "), "Email address is required.");
-  assert.equal(validateEmail("name@domain.com"), "");
-  assert.equal(validateEmail("name@domain"), "Enter a valid email address (e.g., name@domain.com).");
-  assert.equal(validateEmail("bad"), "Enter a valid email address (e.g., name@domain.com).");
+test("normaliseLabels and parseLabels split a CSV cell on semicolons and pipes", () => {
+  assert.deepEqual(parseLabels("Priority; Wholesale; Diwali"), [
+    "Priority",
+    "Wholesale",
+    "Diwali",
+  ]);
+  assert.deepEqual(parseLabels("VIP|Repeat"), ["VIP", "Repeat"]);
+  assert.deepEqual(parseLabels("VIP; vip;  "), ["VIP"]);
+  assert.deepEqual(parseLabels(""), []);
 });
 
 test("toWaId adds +91 to a 10-digit Indian number and keeps international digits", () => {
@@ -76,58 +68,93 @@ test("toWaId adds +91 to a 10-digit Indian number and keeps international digits
   assert.equal(toWaId("abc"), "");
 });
 
-test("fromWaId turns an Indian +91 number back into 10 editable digits", () => {
-  assert.equal(fromWaId("919876543210"), "9876543210");
-  assert.equal(fromWaId("14155550123"), "14155550123");
-  assert.equal(fromWaId("9198765432"), "9198765432");
-});
-
 test("formatPhone groups Indian numbers and falls back to a plus-prefixed number", () => {
   assert.equal(formatPhone("919876543210"), "+91 98765 43210");
   assert.equal(formatPhone("14155550123"), "+14155550123");
   assert.equal(formatPhone("9876543210"), "+9876543210");
 });
 
-test("validatePhoneField accepts 10-digit Indian or 11-15 digit international numbers", () => {
-  assert.equal(validatePhoneField(""), "Mobile number is required (10 digits).");
+test("composePhone joins the selected country code with the typed number", () => {
+  assert.equal(composePhone("+91", "9876543210"), "919876543210");
+  assert.equal(composePhone("+1", "4155550123"), "14155550123");
+  assert.equal(composePhone("+91", "09876543210"), "919876543210");
+  assert.equal(composePhone("+91", "00919876543210"), "919876543210");
+  assert.equal(composePhone("+91", "+1 415 555 0123"), "14155550123");
+  assert.equal(composePhone("", "919876543210"), "919876543210");
+  assert.equal(composePhone("+91", ""), "");
+});
+
+test("splitPhone picks the longest known dial code and falls back to an unknown one", () => {
+  assert.deepEqual(splitPhone("919876543210"), { dial: "+91", local: "9876543210" });
+  assert.deepEqual(splitPhone("14155550123"), { dial: "+1", local: "4155550123" });
+  assert.deepEqual(splitPhone("971501234567"), { dial: "+971", local: "501234567" });
+  assert.deepEqual(splitPhone("447911123456"), { dial: "+44", local: "7911123456" });
+  assert.deepEqual(splitPhone("234567890123"), { dial: "", local: "234567890123" });
+});
+
+test("validateContactPhone enforces Indian 10-digit rules and international bounds", () => {
+  assert.equal(validateContactPhone("+91", ""), "WhatsApp number is required.");
+  assert.equal(validateContactPhone("+91", "abc"), "Enter the number in digits.");
   assert.equal(
-    validatePhoneField("98765"),
-    "Enter a 10-digit Indian mobile number or a full international number with country code.",
+    validateContactPhone("+91", "98765"),
+    "Indian mobile numbers need 10 digits (5/10 entered).",
   );
-  assert.equal(validatePhoneField("1234567890"), "Indian mobile numbers must start with 6, 7, 8, or 9.");
-  assert.equal(validatePhoneField("9876543210"), "");
-  assert.equal(validatePhoneField("09876543210"), "");
-  assert.equal(validatePhoneField("919876543210"), "");
-  assert.equal(validatePhoneField("+1 415 555 0123"), "");
   assert.equal(
-    validatePhoneField("1234567890123456"),
-    "Enter a 10-digit Indian mobile number or a full international number with country code.",
+    validateContactPhone("+91", "1234567890"),
+    "Indian mobile numbers start with 6, 7, 8 or 9.",
+  );
+  assert.equal(validateContactPhone("+91", "9876543210"), "");
+  assert.equal(validateContactPhone("+91", "09876543210"), "");
+  assert.equal(validateContactPhone("+91", "+1 415 555 0123"), "");
+  assert.equal(validateContactPhone("+1", "4155550123"), "");
+  assert.equal(validateContactPhone("+91", "00919876543210"), "");
+  assert.equal(
+    validateContactPhone("+1", "41555"),
+    "Enter a valid number with its country code (8 to 15 digits).",
+  );
+  assert.equal(
+    validateContactPhone("+1", "1234567890123456"),
+    "Enter a valid number with its country code (8 to 15 digits).",
   );
 });
 
-test("parseContactRows finds the header after a preamble and maps flexible columns", () => {
+test("validateOptionalEmail allows blank and explains invalid addresses", () => {
+  assert.equal(validateOptionalEmail(""), "");
+  assert.equal(validateOptionalEmail("   "), "");
+  assert.equal(validateOptionalEmail("name@domain.com"), "");
+  assert.equal(
+    validateOptionalEmail("name@domain"),
+    "Enter a valid email address (e.g., name@domain.com).",
+  );
+  assert.equal(
+    validateOptionalEmail("bad"),
+    "Enter a valid email address (e.g., name@domain.com).",
+  );
+});
+
+test("parseContactRows finds the header after a preamble and reads labels", () => {
   const raw = [
     ["Report", "", "", ""],
-    ["Party Name", "Mobile No", "Email", "Group"],
-    ["Ramesh", "9876543210", "r@x.com", "Client"],
+    ["Party Name", "Mobile No", "Email", "Labels"],
+    ["Ramesh", "9876543210", "r@x.com", "VIP; Wholesale"],
     ["", "", "", ""],
     ["Sita", "9123456789", "", ""],
   ];
   assert.deepEqual(parseContactRows(raw), [
-    { name: "Ramesh", phone: "9876543210", email: "r@x.com", identity: "Client" },
-    { name: "Sita", phone: "9123456789", email: "", identity: "Client" },
+    { name: "Ramesh", phone: "9876543210", email: "r@x.com", tags: ["VIP", "Wholesale"] },
+    { name: "Sita", phone: "9123456789", email: "", tags: [] },
   ]);
 });
 
-test("parseContactRows falls back to column order and names blank rows", () => {
+test("parseContactRows falls back to column order and keeps rows without a name", () => {
   const raw = [
     ["A", "B", "C", "D"],
-    ["Ramesh", "9876543210", "r@x.com", "Vendor"],
+    ["Ramesh", "9876543210", "r@x.com", "New; VIP"],
     ["", "9988776655", "", ""],
   ];
   assert.deepEqual(parseContactRows(raw), [
-    { name: "Ramesh", phone: "9876543210", email: "r@x.com", identity: "Vendor" },
-    { name: "Contact 2", phone: "9988776655", email: "", identity: "Client" },
+    { name: "Ramesh", phone: "9876543210", email: "r@x.com", tags: ["New", "VIP"] },
+    { name: "", phone: "9988776655", email: "", tags: [] },
   ]);
 });
 
@@ -136,67 +163,125 @@ test("parseContactRows skips rows without a name or phone and handles empty inpu
   assert.deepEqual(parseContactRows([["Name", "Phone"], ["", ""]]), []);
 });
 
-test("toImportRows prefixes Indian rows with 91 for the API", () => {
+test("toImportRows prefixes Indian rows with 91 and normalises labels", () => {
   assert.deepEqual(
     toImportRows([
-      { name: "Ramesh", phone: "9876543210", email: "r@x.com", identity: "Client" },
-      { name: "Sita", phone: "+91 91234 56789", email: "", identity: "Client" },
-      { name: "Alex", phone: "14155550123", email: "", identity: "Client" },
+      { name: "Ramesh", phone: "9876543210", email: "r@x.com", tags: ["VIP", "Wholesale"] },
+      { name: "Sita", phone: "+91 91234 56789", email: "", tags: [" vip "] },
+      { name: "Alex", phone: "14155550123", email: "", tags: [] },
     ]),
     [
-      { name: "Ramesh", phone: "919876543210", email: "r@x.com", identity: "Client" },
-      { name: "Sita", phone: "919123456789", email: "", identity: "Client" },
-      { name: "Alex", phone: "14155550123", email: "", identity: "Client" },
+      { name: "Ramesh", phone: "919876543210", email: "r@x.com", tags: ["VIP", "Wholesale"] },
+      { name: "Sita", phone: "919123456789", email: "", tags: ["vip"] },
+      { name: "Alex", phone: "14155550123", email: "", tags: [] },
     ],
   );
 });
 
-test("filterContacts searches name, phone, email and identity case-insensitively", () => {
-  const list = [
-    { id: "1", name: "Ramesh Kumar", phone: "9876543210", email: "ramesh@example.com", identity: "Client" },
-    { id: "2", name: "Sita", phone: "9123456789", email: "sita@shop.in", identity: "Vendor" },
-  ];
-  assert.deepEqual(filterContacts(list, "ramesh").map((c) => c.id), ["1"]);
-  assert.deepEqual(filterContacts(list, "VENDOR").map((c) => c.id), ["2"]);
-  assert.deepEqual(filterContacts(list, "912345").map((c) => c.id), ["2"]);
-  assert.deepEqual(filterContacts(list, "shop.in").map((c) => c.id), ["2"]);
-  assert.deepEqual(filterContacts(list, "zzz"), []);
-  assert.deepEqual(filterContacts(list, "").map((c) => c.id), ["1", "2"]);
+test("displayName uses the saved name or falls back to the formatted number", () => {
+  assert.equal(displayName({ name: "  Ramesh Kumar " }), "Ramesh Kumar");
+  assert.equal(displayName({ name: "", phone: "919876543210" }), "+91 98765 43210");
+  assert.equal(displayName({ phone: "14155550123" }), "+14155550123");
+  assert.equal(displayName({}), "Unnamed contact");
 });
 
-test("toCsv quotes commas, quotes and newlines in exported fields", () => {
-  const csv = toCsv([
-    { name: 'Kumar, "R"', phone: "9876543210", email: "r@x.com", identity: "Client", segment: "New" },
-    { name: "Line\nBreak", phone: "9123456789", email: "", identity: "", segment: "" },
-  ]);
-  assert.equal(
-    csv,
-    'First name,Phone,Email,Identity,Segment\r\n"Kumar, ""R""",9876543210,r@x.com,Client,New\r\n"Line\nBreak",9123456789,,,\r\n',
+test("labelsOf prefers tags and falls back to the legacy identity", () => {
+  assert.deepEqual(labelsOf({ tags: ["VIP", " Wholesale "] }), ["VIP", "Wholesale"]);
+  assert.deepEqual(labelsOf({ tags: ["VIP"], identity: "Client" }), ["VIP"]);
+  assert.deepEqual(labelsOf({ tags: [], identity: "Client" }), ["Client"]);
+  assert.deepEqual(labelsOf({ identity: "  " }), []);
+  assert.equal(isLegacyLabel({ tags: [], identity: "Client" }), true);
+  assert.equal(isLegacyLabel({ tags: ["VIP"], identity: "Client" }), false);
+  assert.equal(isLegacyLabel({ tags: [], identity: "" }), false);
+});
+
+test("initialsOf builds avatar text from the name", () => {
+  assert.equal(initialsOf("Ramesh Kumar"), "RK");
+  assert.equal(initialsOf("Sita"), "SI");
+  assert.equal(initialsOf(""), "WA");
+  assert.equal(initialsOf("", false), "?");
+});
+
+test("filterContacts searches name, number, email and labels and filters by exact label", () => {
+  const list = [
+    {
+      id: "1",
+      name: "Ramesh Kumar",
+      phone: "919876543210",
+      phoneDisplay: "+91 98765 43210",
+      email: "ramesh@example.com",
+      identity: "Client",
+      tags: ["VIP", "Wholesale"],
+    },
+    {
+      id: "2",
+      name: "Sita",
+      phone: "919123456789",
+      phoneDisplay: "+91 91234 56789",
+      email: "sita@shop.in",
+      identity: "Vendor",
+      tags: ["Retail"],
+    },
+    {
+      id: "3",
+      name: "",
+      phone: "14155550123",
+      phoneDisplay: null,
+      email: "",
+      identity: "",
+      tags: [],
+    },
+  ];
+
+  assert.deepEqual(filterContacts(list, "ramesh").map((c) => c.id), ["1"]);
+  assert.deepEqual(filterContacts(list, "WHOLESALE").map((c) => c.id), ["1"]);
+  assert.deepEqual(filterContacts(list, "912345").map((c) => c.id), ["2"]);
+  assert.deepEqual(filterContacts(list, "shop.in").map((c) => c.id), ["2"]);
+  assert.deepEqual(filterContacts(list, "919876").map((c) => c.id), ["1"]);
+  // Phone digit search needs at least three digits once spacing is ignored.
+  assert.deepEqual(filterContacts(list, "5 5").map((c) => c.id), []);
+  assert.deepEqual(filterContacts(list, "5 5 5").map((c) => c.id), ["3"]);
+  assert.deepEqual(filterContacts(list, "zzz"), []);
+  assert.deepEqual(filterContacts(list, "").map((c) => c.id), ["1", "2", "3"]);
+
+  assert.deepEqual(filterContacts(list, "", "vip").map((c) => c.id), ["1"]);
+  assert.deepEqual(filterContacts(list, "", "Whole").map((c) => c.id), []);
+  assert.deepEqual(filterContacts(list, "sita", "VIP").map((c) => c.id), []);
+  assert.deepEqual(filterContacts(list, "sita", "retail").map((c) => c.id), ["2"]);
+});
+
+test("collectLabels gathers unique tags sorted A-Z and ignores legacy identity", () => {
+  const list = [
+    { tags: ["VIP", "Wholesale"] },
+    { tags: ["retail", "vip"] },
+    { identity: "Client", tags: [] },
+  ];
+  assert.deepEqual(collectLabels(list), ["retail", "VIP", "Wholesale"]);
+  assert.deepEqual(collectLabels([]), []);
+});
+
+test("groupContacts sorts alphabetically with # last", () => {
+  const list = [
+    { name: "Ramesh" },
+    { name: "9 Telecom" },
+    { name: "Anita" },
+    { name: "bala" },
+  ];
+  const groups = groupContacts(list);
+  assert.deepEqual(groups.map((group) => group.letter), ["A", "B", "R", "#"]);
+  assert.deepEqual(
+    groups.flatMap((group) => group.items.map((item) => item.name)),
+    ["Anita", "bala", "Ramesh", "9 Telecom"],
   );
 });
 
-test("selection helpers never mutate the previous set", () => {
-  const base = new Set(["a"]);
-  assert.deepEqual([...toggleSelection(base, "a")], []);
-  assert.deepEqual([...base], ["a"]);
-  assert.deepEqual([...toggleSelection(base, "b")].sort(), ["a", "b"]);
-});
-
-test("page selection adds and removes only the given page ids", () => {
-  assert.deepEqual([...setPageSelected(new Set(["x"]), ["a", "b"], true)].sort(), ["a", "b", "x"]);
-  assert.deepEqual([...setPageSelected(new Set(["a", "x"]), ["a", "b"], false)], ["x"]);
-});
-
-test("pruneSelection keeps only ids that still exist", () => {
-  assert.deepEqual([...pruneSelection(new Set(["a", "b"]), ["b", "c"])], ["b"]);
-  assert.deepEqual([...pruneSelection(new Set(["a"]), [])], []);
-});
-
-test("isAllSelected and isSomeSelected drive the select-page checkbox", () => {
-  assert.equal(isAllSelected(new Set(["a", "b"]), ["a", "b"]), true);
-  assert.equal(isAllSelected(new Set(["a"]), ["a", "b"]), false);
-  assert.equal(isAllSelected(new Set(), []), false);
-  assert.equal(isSomeSelected(new Set(["a"]), ["a", "b"]), true);
-  assert.equal(isSomeSelected(new Set(["a", "b"]), ["a", "b"]), false);
-  assert.equal(isSomeSelected(new Set(["c"]), ["a", "b"]), false);
+test("toCsv writes Name,Phone,Email,Labels with quoting and semicolon labels", () => {
+  const csv = toCsv([
+    { name: 'Kumar, "R"', phone: "919876543210", email: "r@x.com", tags: ["VIP", "Wholesale"] },
+    { name: "Line\nBreak", phone: "919123456789", email: "", tags: [] },
+  ]);
+  assert.equal(
+    csv,
+    'Name,Phone,Email,Labels\r\n"Kumar, ""R""",919876543210,r@x.com,VIP; Wholesale\r\n"Line\nBreak",919123456789,,\r\n',
+  );
 });

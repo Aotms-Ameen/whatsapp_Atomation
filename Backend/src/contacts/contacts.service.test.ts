@@ -9,7 +9,7 @@ import {
 import type { AuthClaims } from "../auth/auth.types";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { WorkspacesService } from "../workspaces/workspaces.service";
-import { contactView, ContactsService } from "./contacts.service";
+import { contactView, ContactsService, normaliseTags } from "./contacts.service";
 
 const claims = { id: "user-1", email: "one@test.dev" } as AuthClaims;
 
@@ -87,7 +87,7 @@ function setup(
           phoneDisplay: args.data.phoneDisplay ?? null,
           email: args.data.email ?? null,
           externalId: args.data.externalId ?? null,
-          tags: [],
+          tags: args.data.tags ?? [],
           createdAt: new Date("2026-12-01T10:00:00.000Z"),
           lastSeenAt: null,
         };
@@ -119,7 +119,7 @@ function setup(
             phoneDisplay: entry.phoneDisplay ?? null,
             email: entry.email ?? null,
             externalId: entry.externalId ?? null,
-            tags: [],
+            tags: entry.tags ?? [],
             createdAt: new Date("2026-12-01T10:00:00.000Z"),
             lastSeenAt: null,
           });
@@ -329,4 +329,59 @@ test("importContacts skips the insert when every row is already known", async ()
   assert.equal(report.total, 1);
   assert.equal(report.duplicates.count, 1);
   assert.equal(createManyCalls(), 0);
+});
+
+test("normaliseTags trims, dedupes case-insensitively and caps the list", () => {
+  assert.deepEqual(
+    normaliseTags(["  VIP ", "vip", "", "  lead   hot  ", "Lead Hot", "New"]),
+    ["VIP", "lead hot", "New"],
+  );
+
+  const many = Array.from({ length: 15 }, (_, index) => `tag-${index}`);
+  assert.equal(normaliseTags(many).length, 10);
+  assert.equal(normaliseTags(["x".repeat(60)])[0].length, 32);
+  assert.deepEqual(normaliseTags(undefined), []);
+});
+
+test("create and update persist cleaned labels", async () => {
+  const { contacts, rows } = setup();
+
+  const created = await contacts.create(claims, {
+    phone: "919876543210",
+    name: "Ramesh",
+    tags: [" VIP ", "vip", "Wholesale"],
+  });
+
+  assert.deepEqual(created.contact.tags, ["VIP", "Wholesale"]);
+  assert.deepEqual(rows[0].tags, ["VIP", "Wholesale"]);
+
+  const updated = await contacts.update(claims, created.contact.id, {
+    tags: ["Retail", "retail", "  "],
+  });
+  assert.deepEqual(updated.contact.tags, ["Retail"]);
+
+  const cleared = await contacts.update(claims, created.contact.id, { tags: [] });
+  assert.deepEqual(cleared.contact.tags, []);
+});
+
+test("importContacts stores labels on new rows and accumulates them on known rows", async () => {
+  const { contacts, rows } = setup([
+    makeRow({ waId: "919111111111", profileName: "Ramesh", tags: ["VIP"] }),
+  ]);
+
+  const report = await contacts.importContacts(claims, {
+    contacts: [
+      { name: "Sita", phone: "+91 98765 43210", tags: ["Prospect", "Diwali"] },
+      { name: "Ramesh", phone: "919111111111", tags: ["vip", "Wholesale"] },
+      { name: "Ramesh", phone: "919111111111", tags: ["Repeat"] },
+    ],
+  });
+
+  assert.equal(report.added, 1);
+
+  const sita = rows.find((r) => r.waId === "919876543210");
+  assert.deepEqual(sita?.tags, ["Prospect", "Diwali"]);
+
+  const ramesh = rows.find((r) => r.waId === "919111111111");
+  assert.deepEqual(ramesh?.tags, ["VIP", "Wholesale", "Repeat"]);
 });

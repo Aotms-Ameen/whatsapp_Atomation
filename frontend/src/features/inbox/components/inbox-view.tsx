@@ -7,6 +7,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { useAccess } from "@/components/workspace/access-provider";
 import { ConnectWhatsAppAction } from "@/components/workspace/connect-whatsapp";
 import { EmptyState } from "@/components/workspace/empty-state";
+import { subscribeContactsChanged } from "@/lib/contacts-sync";
 import { cn } from "@/lib/utils";
 
 import {
@@ -16,9 +17,12 @@ import {
   fetchSummary,
   fetchThread,
   markRead,
+  searchInboxContacts,
+  startInboxConversation,
   type Conversation,
   type ConversationFilters,
   type InboxAgent,
+  type InboxDirectoryContact,
   type InboxMessage,
   type InboxNote,
   type InboxSummary,
@@ -32,6 +36,10 @@ const THREAD_POLL_MS = 3_000;
 /** The queue and the header refresh on their own beat; both are heavier queries. */
 const QUEUE_POLL_MS = 5_000;
 const SEARCH_DEBOUNCE_MS = 300;
+/** The address-book lookup is snappier than the queue's own filter. */
+const CONTACT_DEBOUNCE_MS = 200;
+/** How many recommended or matching contacts the search dropdown shows. */
+const DIRECTORY_TAKE = 8;
 
 /** Bounds for the queue pane. Narrower clips the preview; wider starves the thread. */
 const LIST_DEFAULT = 392;
@@ -47,10 +55,13 @@ const LIST_MAX = 640;
  */
 export function InboxView({
   initialConversationId,
+  initialContactId,
   viewerId,
 }: {
   /** `/workspace/inbox?conversation=<id>`, from a run's `Open` link. */
   initialConversationId?: string;
+  /** `/workspace/inbox?contactId=<id>`, from the address book's "Open in Inbox". */
+  initialContactId?: string;
   /** The signed-in member; the thread's own queue is scoped by the server. */
   viewerId?: string | null;
 }) {
@@ -80,6 +91,16 @@ export function InboxView({
     initialConversationId !== undefined,
   );
   const [error, setError] = React.useState<string | null>(null);
+
+  // The address book behind the search dropdown, and the contact whose chat
+  // is being opened or started right now.
+  const [directory, setDirectory] = React.useState<InboxDirectoryContact[]>([]);
+  const [directoryLoading, setDirectoryLoading] = React.useState(false);
+  const [directoryTick, setDirectoryTick] = React.useState(0);
+  const [startingContactId, setStartingContactId] = React.useState<string | null>(
+    null,
+  );
+  const startingRef = React.useRef(false);
 
   // The queue's width belongs to the divider, so it lives in state rather than
   // CSS: dragging has to survive re-renders without snapping back.
@@ -263,6 +284,44 @@ export function InboxView({
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // The address-book lookup that feeds the search dropdown: an empty box asks
+  // for the recently updated contacts ("Recommended"), a term asks for
+  // matches by name, number, or email.
+  const directoryTerm = search.trim();
+
+  React.useEffect(() => {
+    let active = true;
+
+    const timer = window.setTimeout(() => {
+      setDirectoryLoading(true);
+
+      searchInboxContacts(directoryTerm || undefined, DIRECTORY_TAKE)
+        .then((next) => {
+          if (active) setDirectory(next.contacts);
+        })
+        .catch(() => {
+          // The dropdown keeps the last list; the next focus or keystroke asks again.
+        })
+        .finally(() => {
+          if (active) setDirectoryLoading(false);
+        });
+    }, CONTACT_DEBOUNCE_MS);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [directoryTerm, directoryTick]);
+
+  // Saving, importing or deleting a contact in the address book — in this tab
+  // or another one — refreshes the suggested contacts without a reload. The
+  // bus also fires when the tab regains focus, so a sleeping tab catches up.
+  React.useEffect(() => {
+    return subscribeContactsChanged(() => {
+      setDirectoryTick((value) => value + 1);
+    });
+  }, []);
+
   React.useEffect(() => {
     let active = true;
 
@@ -401,6 +460,82 @@ export function InboxView({
     return () => window.clearTimeout(timer);
   }, [initialConversationId, openConversation]);
 
+  /**
+   * Opens a contact's chat. With an existing conversation the thread is read
+   * straight away; otherwise the server finds or creates an empty one. No
+   * message is sent here, so the composer stays template-only until the
+   * customer writes back.
+   */
+  const openContact = React.useCallback(
+    async (
+      contactId: string,
+      conversationId?: string | null,
+    ): Promise<void> => {
+      if (conversationId) {
+        await openConversation(conversationId);
+        return;
+      }
+
+      // One start at a time: a double click or a replayed deep link must not
+      // race two opens for the same contact.
+      if (startingRef.current) return;
+
+      startingRef.current = true;
+      setStartingContactId(contactId);
+      setError(null);
+
+      try {
+        const result = await startInboxConversation(contactId);
+
+        // A brand-new thread may sit outside the first page the queue loaded.
+        // Putting it at the head makes it visible in the list immediately; the
+        // next poll merges the server's own ordering over it.
+        setConversations((rows) =>
+          mergeHead(rows, [result.conversation], result.conversation.id),
+        );
+
+        if (result.created) {
+          void refreshSummary();
+          // The contact now has a thread: refresh the "Open chat" hint.
+          setDirectoryTick((value) => value + 1);
+        }
+
+        await openConversation(result.conversation.id);
+      } catch (cause) {
+        setError(readError(cause));
+      } finally {
+        startingRef.current = false;
+        setStartingContactId(null);
+      }
+    },
+    [openConversation, refreshSummary],
+  );
+
+  // `/workspace/inbox?contactId=<id>` comes from the address book's "Open in
+  // Inbox" action. The parameter is stripped at once so a reload does not
+  // replay the handoff, then the thread is found or created from the timer for
+  // the same reason the `?conversation=` link above is.
+  React.useEffect(() => {
+    if (!initialContactId) return;
+
+    const url = new URL(window.location.href);
+
+    if (url.searchParams.has("contactId")) {
+      url.searchParams.delete("contactId");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+
+    const timer = window.setTimeout(() => {
+      void openContact(initialContactId);
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, [initialContactId, openContact]);
+
   function handleSent(message: InboxMessage, ahead: InboxMessage[] = []): void {
     setThread((current) =>
       current
@@ -419,6 +554,10 @@ export function InboxView({
     );
 
     void refreshList();
+  }
+
+  function handleStartContact(contact: InboxDirectoryContact): void {
+    void openContact(contact.id, contact.conversationId);
   }
 
   function handleNoted(note: InboxNote): void {
@@ -661,6 +800,8 @@ export function InboxView({
           )}
         >
           <ConversationList
+            contacts={directory}
+            contactsLoading={directoryLoading}
             conversations={conversations}
             filters={filters}
             hasMore={nextCursor !== null}
@@ -668,9 +809,11 @@ export function InboxView({
             loadingMore={loadingMore}
             search={search}
             selectedId={selectedId}
+            startingContactId={startingContactId}
             unread={summary.unread}
             onFiltersChange={setFilters}
             onLoadMore={() => void loadMore()}
+            onPickContact={handleStartContact}
             onSearchChange={setSearch}
             onSelect={(id) => void openConversation(id)}
           />

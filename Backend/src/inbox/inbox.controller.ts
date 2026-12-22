@@ -23,6 +23,7 @@ import { SupabaseAuthGuard } from "../auth/supabase-auth.guard";
 import { RequiresModule } from "../workspaces/workspace-roles.decorator";
 import { WorkspaceRolesGuard } from "../workspaces/workspace-roles.guard";
 import { CreateNoteDto } from "./dto/create-note.dto";
+import { FindContactsDto } from "./dto/find-contacts.dto";
 import { ListConversationsDto } from "./dto/list-conversations.dto";
 import { SendCardDto } from "./dto/send-card.dto";
 import { SendContactDto } from "./dto/send-contact.dto";
@@ -31,6 +32,7 @@ import { SendMediaDto } from "./dto/send-media.dto";
 import { SendReactionDto } from "./dto/send-reaction.dto";
 import { SendTemplateDto } from "./dto/send-template.dto";
 import { SendTextDto } from "./dto/send-text.dto";
+import { StartConversationDto } from "./dto/start-conversation.dto";
 import { UpdateConversationDto } from "./dto/update-conversation.dto";
 import { MAX_MEDIA_BYTES, type UploadedMedia } from "./inbox.sender";
 import { InboxService } from "./inbox.service";
@@ -58,7 +60,34 @@ export class InboxController {
   }
 
   /**
-   * GET /api/v1/inbox/summary — counters for the header, and whether a number
+   * GET /api/v1/inbox/contacts — address-book lookup for the search box.
+   *
+   * With no `search` the newest contacts come back as "Recommended"; a term
+   * matches name, email, or a run of three or more digits in the number.
+   */
+  @Get("contacts")
+  contacts(
+    @CurrentUser() claims: AuthClaims,
+    @Query() query: FindContactsDto,
+  ) {
+    return this.inbox.contacts(claims, query);
+  }
+
+  /**
+   * POST /api/v1/inbox/conversations — open a chat with a contact.
+   *
+   * Finds the existing thread on the default number or creates an empty one;
+   * nothing is sent to the customer here.
+   */
+  @Post("conversations")
+  startConversation(
+    @CurrentUser() claims: AuthClaims,
+    @Body() dto: StartConversationDto,
+  ) {
+    return this.inbox.startConversation(claims, dto);
+  }
+
+  /** GET /api/v1/inbox/summary — counters for the header, and whether a number
    * exists. A null channel is what turns the page into "connect a number".
    */
   @Get("summary")

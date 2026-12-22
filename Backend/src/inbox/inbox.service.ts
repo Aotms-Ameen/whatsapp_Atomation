@@ -15,6 +15,7 @@ import { TemplatePhoto } from "../templates/template-photo";
 import { defaultAccount } from "../whatsapp/default-account";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import type { CreateNoteDto } from "./dto/create-note.dto";
+import type { FindContactsDto } from "./dto/find-contacts.dto";
 import type { ListConversationsDto } from "./dto/list-conversations.dto";
 import type { SendCardDto } from "./dto/send-card.dto";
 import type { SendContactDto } from "./dto/send-contact.dto";
@@ -23,6 +24,7 @@ import type { SendMediaDto } from "./dto/send-media.dto";
 import type { SendReactionDto } from "./dto/send-reaction.dto";
 import type { SendTemplateDto } from "./dto/send-template.dto";
 import type { SendTextDto } from "./dto/send-text.dto";
+import type { StartConversationDto } from "./dto/start-conversation.dto";
 import type { UpdateConversationDto } from "./dto/update-conversation.dto";
 import { afterAnchor, pageAnchor, pageCursor } from "./inbox.page";
 import {
@@ -97,6 +99,19 @@ export interface ThreadPayload {
   conversation: ConversationView;
   messages: MessageView[];
   notes: NoteView[];
+}
+
+/** One address-book row in the inbox search box. */
+export interface DirectoryContactView {
+  id: string;
+  name: string;
+  waId: string;
+  /** The number as typed or imported, for display beside the name. */
+  phone: string;
+  email: string;
+  tags: string[];
+  /** The thread this contact already has on the default number, if any. */
+  conversationId: string | null;
 }
 
 /**
@@ -291,6 +306,150 @@ export class InboxService {
         avatarUrl: row.user.avatarUrl,
       })),
     };
+  }
+
+  /**
+   * Address-book lookup for the inbox search box. This is what keeps a contact
+   * added on the Contacts screen reachable from the queue without typing a
+   * number into a new chat box.
+   */
+  async contacts(
+    claims: AuthClaims,
+    query: FindContactsDto,
+  ): Promise<{ contacts: DirectoryContactView[] }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const term = query.search?.trim() ?? "";
+    const take = Math.min(Math.max(query.take ?? 8, 1), 20);
+
+    const where: Prisma.ContactWhereInput = { workspaceId };
+
+    if (term) {
+      const digits = term.replace(/\D/g, "");
+
+      where.OR = [
+        { profileName: { contains: term, mode: "insensitive" } },
+        { email: { contains: term, mode: "insensitive" } },
+        ...(digits.length >= 3 ? [{ waId: { contains: digits } }] : []),
+      ];
+    }
+
+    // Most recently updated first: with no search this is the recommended list,
+    // so a contact just saved in the address book is at the top.
+    const rows = await this.prisma.contact.findMany({
+      where,
+      orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+      take,
+      select: {
+        id: true,
+        waId: true,
+        profileName: true,
+        phoneDisplay: true,
+        email: true,
+        tags: true,
+      },
+    });
+
+    const account = await defaultAccount(this.prisma, workspaceId, { id: true });
+    const conversationByContact = new Map<string, string>();
+
+    if (account && rows.length > 0) {
+      const threads = await this.prisma.conversation.findMany({
+        where: {
+          workspaceId,
+          accountId: account.id,
+          contactId: { in: rows.map((row) => row.id) },
+        },
+        select: { id: true, contactId: true },
+      });
+
+      for (const thread of threads) {
+        conversationByContact.set(thread.contactId, thread.id);
+      }
+    }
+
+    return {
+      contacts: rows.map((row) => ({
+        id: row.id,
+        name: row.profileName ?? "",
+        waId: row.waId,
+        phone: row.phoneDisplay ?? row.waId,
+        email: row.email ?? "",
+        tags: row.tags ?? [],
+        conversationId: conversationByContact.get(row.id) ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Open the conversation with one contact on the default number, creating an
+   * empty thread when none exists yet. Nothing is sent here: the composer's
+   * template picker is what starts a conversation inside WhatsApp's rules.
+   */
+  async startConversation(
+    claims: AuthClaims,
+    dto: StartConversationDto,
+  ): Promise<{ conversation: ConversationView; created: boolean }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const account = await defaultAccount(this.prisma, workspaceId, { id: true });
+
+    if (!account) {
+      throw new ConflictException({
+        code: "NO_CHANNEL",
+        message: "Connect a WhatsApp number before starting a chat.",
+      });
+    }
+
+    const contact = await this.prisma.contact.findFirst({
+      where: { id: dto.contactId, workspaceId },
+      select: { id: true },
+    });
+
+    if (!contact) {
+      throw new NotFoundException({
+        code: "CONTACT_MISSING",
+        message: "That contact does not exist.",
+      });
+    }
+
+    const existing = await this.prisma.conversation.findUnique({
+      where: {
+        accountId_contactId: { accountId: account.id, contactId: contact.id },
+      },
+      select: CONVERSATION_SELECT,
+    });
+
+    if (existing) {
+      return { conversation: conversationView(existing), created: false };
+    }
+
+    try {
+      const row = await this.prisma.conversation.create({
+        data: {
+          workspaceId,
+          accountId: account.id,
+          contactId: contact.id,
+        },
+        select: CONVERSATION_SELECT,
+      });
+
+      return { conversation: conversationView(row), created: true };
+    } catch (error) {
+      // Two clicks raced past the lookup; the loser opens the winner's thread.
+      if ((error as { code?: string } | null)?.code === "P2002") {
+        const raced = await this.prisma.conversation.findUnique({
+          where: {
+            accountId_contactId: { accountId: account.id, contactId: contact.id },
+          },
+          select: CONVERSATION_SELECT,
+        });
+
+        if (raced) {
+          return { conversation: conversationView(raced), created: false };
+        }
+      }
+
+      throw error;
+    }
   }
 
   async thread(claims: AuthClaims, id: string): Promise<ThreadPayload> {

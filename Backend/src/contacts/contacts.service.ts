@@ -79,6 +79,38 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === "P2002";
 }
 
+/** How many labels one contact may carry. */
+export const MAX_CONTACT_TAGS = 10;
+/** The longest single label, after trimming. */
+export const MAX_TAG_LENGTH = 32;
+
+/**
+ * Trim, collapse whitespace, drop empties and case-insensitive duplicates,
+ * then cap the count and the length. The address book never refuses a row
+ * over a label: whatever survives cleaning is stored.
+ */
+export function normaliseTags(raw: string[] | undefined | null): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  for (const value of raw ?? []) {
+    if (typeof value !== "string") continue;
+
+    const tag = value.trim().replace(/\s+/g, " ").slice(0, MAX_TAG_LENGTH).trim();
+    if (!tag) continue;
+
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+
+    seen.add(key);
+    out.push(tag);
+
+    if (out.length >= MAX_CONTACT_TAGS) break;
+  }
+
+  return out;
+}
+
 export function contactView(row: ContactRow): ContactView {
   return {
     id: row.id,
@@ -87,7 +119,7 @@ export function contactView(row: ContactRow): ContactView {
     phoneDisplay: row.phoneDisplay ?? null,
     email: row.email ?? "",
     identity: row.externalId ?? "",
-    tags: row.tags,
+    tags: row.tags ?? [],
     createdAt: row.createdAt.toISOString(),
     lastSeenAt: row.lastSeenAt ? row.lastSeenAt.toISOString() : null,
   };
@@ -149,6 +181,7 @@ export class ContactsService {
           phoneDisplay: phone,
           email: text(dto.email),
           externalId: text(dto.identity),
+          tags: normaliseTags(dto.tags),
         },
         select: CONTACT_SELECT,
       });
@@ -182,6 +215,7 @@ export class ContactsService {
     if (dto.name !== undefined) data.profileName = text(dto.name);
     if (dto.email !== undefined) data.email = text(dto.email);
     if (dto.identity !== undefined) data.externalId = text(dto.identity);
+    if (dto.tags !== undefined) data.tags = normaliseTags(dto.tags);
 
     if (dto.phone !== undefined) {
       const phone = dto.phone.trim();
@@ -278,9 +312,32 @@ export class ContactsService {
     const rows: RecipientInput[] = dto.contacts;
     const { entries, duplicates, invalid } = normaliseRecipients(rows);
 
+    // Labels travel outside `normaliseRecipients` so campaign imports keep
+    // their own row shape untouched. Repeated numbers fold their labels in.
+    const tagsByWaId = new Map<string, string[]>();
+
+    for (const row of dto.contacts) {
+      if (!row.tags || row.tags.length === 0) continue;
+
+      const waId = normaliseWaId(row.phone ?? "");
+      if (!waId) continue;
+
+      tagsByWaId.set(
+        waId,
+        normaliseTags([...(tagsByWaId.get(waId) ?? []), ...row.tags]),
+      );
+    }
+
     const existing = await this.prisma.contact.findMany({
       where: { workspaceId, waId: { in: entries.map((entry) => entry.waId) } },
-      select: { id: true, waId: true, profileName: true, email: true, externalId: true },
+      select: {
+        id: true,
+        waId: true,
+        profileName: true,
+        email: true,
+        externalId: true,
+        tags: true,
+      },
     });
 
     const byWaId = new Map(existing.map((contact) => [contact.waId, contact]));
@@ -306,6 +363,15 @@ export class ContactsService {
       if (!contact.email && entry.email) data.email = entry.email;
       if (!contact.externalId && entry.externalId) data.externalId = entry.externalId;
 
+      const currentTags = contact.tags ?? [];
+      const mergedTags = normaliseTags([
+        ...currentTags,
+        ...(tagsByWaId.get(entry.waId) ?? []),
+      ]);
+
+      // A known contact keeps what it has; labels only ever accumulate.
+      if (mergedTags.length > currentTags.length) data.tags = mergedTags;
+
       return Object.keys(data).length > 0
         ? [this.prisma.contact.update({ where: { id: contact.id }, data })]
         : [];
@@ -322,6 +388,7 @@ export class ContactsService {
           phoneDisplay: entry.phoneDisplay,
           email: entry.email,
           externalId: entry.externalId,
+          tags: tagsByWaId.get(entry.waId) ?? [],
         })),
         skipDuplicates: true,
       });

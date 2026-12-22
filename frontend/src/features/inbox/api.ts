@@ -490,3 +490,52 @@ export function resumeAi(
     method: "POST",
   });
 }
+
+/** A workspace address-book contact as the inbox search box sees it. */
+export interface InboxDirectoryContact {
+  id: string;
+  name: string;
+  waId: string;
+  /** The number as typed or imported, for display beside the name. */
+  phone: string;
+  email: string;
+  tags: string[];
+  /** The thread this contact already has on the default number, if any. */
+  conversationId: string | null;
+}
+
+/**
+ * Workspace contacts for the inbox search box. An empty search returns the
+ * most recently updated contacts, which the dropdown labels "Recommended".
+ */
+export function searchInboxContacts(
+  search?: string,
+  take?: number,
+): Promise<{ contacts: InboxDirectoryContact[] }> {
+  const params = new URLSearchParams();
+  const term = search?.trim();
+
+  if (term) params.set("search", term);
+  if (take && take > 0) params.set("take", String(take));
+
+  const query = params.toString();
+
+  return request<{ contacts: InboxDirectoryContact[] }>(
+    `/v1/inbox/contacts${query ? `?${query}` : ""}`,
+    { method: "GET" },
+  );
+}
+
+/**
+ * Finds the existing thread for a contact on the default number, or creates
+ * an empty one. Nothing is sent here: the composer stays template-only until
+ * the customer writes back.
+ */
+export function startInboxConversation(
+  contactId: string,
+): Promise<{ conversation: Conversation; created: boolean }> {
+  return request(`/v1/inbox/conversations`, {
+    method: "POST",
+    body: JSON.stringify({ contactId }),
+  });
+}
