@@ -29,3 +29,18 @@
   .ap-intro{grid-row:2;max-width:440px}
 
 }
+
+.ap-signin {
+  position:relative; z-index:1; width:100%; max-width:440px; min-width:0;
+  justify-self:center; box-sizing:border-box; padding:clamp(20px,3vw,34px);
+  background:white; border:1px solid #e3e8eb; border-radius:26px;
+  box-shadow:0 22px 65px #172f4614;
+}
+.ap-signin-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
+.ap-signin-heading span {font:600 12px system-ui;background:var(--wash);color:var(--accent);padding:6px 12px;border-radius:20px}
+.ap-signin > div:not(.ap-signin-heading) {padding:0;border:0;box-shadow:none;background:transparent;max-width:none}
+.ap-signin h1 {font:700 32px/1.15 system-ui;color:#132c42}
+.ap-signin button[type="submit"] {background:var(--accent);color:white}
+.ap-signin button[type="submit"]:hover {background:#074e3e}
+.ap-signin a {color:var(--accent)}
+@media(max-width:850px){.ap-signin{grid-row:1}}
