@@ -263,10 +263,12 @@ export function ConversationList({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-2 pr-2 pl-3.5">
-        <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-foreground">Chats</p>
+      <div className="flex h-15 shrink-0 items-center gap-2 pr-2.5 pl-4">
+        <p className="text-[15px] font-semibold tracking-[-0.015em] text-slate-900">
+          Chats
+        </p>
         <span
-          className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground tabular-nums"
+          className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#3b69c7] tabular-nums"
           title={hasMore ? "More chats below" : undefined}
         >
           {conversations.length}
@@ -280,9 +282,11 @@ export function ConversationList({
                 type="button"
                 aria-label={`Filter conversations — ${summary}`}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium outline-none transition-colors",
-                  "hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
-                  filtered ? "bg-brand-soft text-brand" : "text-muted-foreground",
+                  "inline-flex h-8.5 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium outline-none transition-all duration-200",
+                  "hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-[3px] focus-visible:ring-ring/25",
+                  filtered
+                    ? "border-blue-200 bg-blue-50 text-[#3b69c7]"
+                    : "border-slate-200/80 bg-white text-slate-600",
                 )}
               >
                 <ListFilter aria-hidden="true" className="size-3.5" />
@@ -388,7 +392,7 @@ export function ConversationList({
             aria-controls="inbox-contact-picker"
             aria-expanded={pickerOpen}
             autoComplete="off"
-            className="h-9 w-full rounded-full border border-transparent bg-secondary/70 pr-9 pl-9 text-[12px] outline-none placeholder:text-muted-foreground focus-visible:border-brand/40 focus-visible:bg-card focus-visible:ring-[3px] focus-visible:ring-brand/10"
+            className="h-10 w-full rounded-full border border-slate-200/80 bg-slate-50/80 pr-9 pl-9.5 text-[12.5px] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus-visible:border-[#3b69c7]/50 focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[#3b69c7]/12"
             placeholder="Search name, number or message"
             role="combobox"
             type="text"
@@ -524,9 +528,20 @@ export function ConversationList({
         onScroll={handleScroll}
       >
         {loading && conversations.length === 0 ? (
-          <p className="grid place-items-center py-12">
-            <Loader2 className="size-5 animate-spin text-muted-foreground" />
-          </p>
+          <div aria-hidden="true" className="space-y-2 p-3">
+            {[0, 1, 2, 3, 4, 5].map((row) => (
+              <div
+                key={row}
+                className="flex items-center gap-3 rounded-2xl p-2.5"
+              >
+                <div className="size-10 shrink-0 animate-pulse rounded-full bg-slate-100" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-4/5 animate-pulse rounded bg-slate-100/70" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : null}
 
         {!loading && conversations.length === 0 ? (
@@ -554,29 +569,33 @@ export function ConversationList({
                   const unread = conversation.unreadCount > 0;
 
                   return (
-                    <li key={conversation.id}>
+                    <li key={conversation.id} className="px-2 py-0.5">
                       <button
                         type="button"
                         aria-current={selected ? "true" : undefined}
                         className={cn(
-                          "relative flex w-full items-center gap-3 py-3 pr-3 pl-3.5 text-left transition-colors",
-                          selected ? "bg-brand-soft" : "hover:bg-accent",
+                          "relative flex w-full items-center gap-3 rounded-2xl py-2.5 pr-3 pl-3 text-left transition-all duration-150",
+                          selected
+                            ? "bg-[#edf4ff] ring-1 ring-blue-200/80"
+                            : "hover:bg-slate-50",
                         )}
                         onClick={() => onSelect(conversation.id)}
                       >
                         {selected ? (
                           <span
                             aria-hidden="true"
-                            className="absolute top-3 bottom-3 left-1 w-[3px] rounded-full bg-brand"
+                            className="absolute top-3 bottom-3 left-0.5 w-[3px] rounded-full bg-[#3b69c7]"
                           />
                         ) : null}
 
                         <span
                           className={cn(
-                            "grid size-10 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold",
+                            "grid size-10 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold shadow-2xs",
                             unread
-                              ? "bg-brand text-brand-foreground"
-                              : "bg-secondary text-muted-foreground",
+                              ? "bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-white"
+                              : selected
+                                ? "bg-white text-[#3b69c7] ring-1 ring-blue-200/80"
+                                : "bg-slate-100 text-slate-600",
                           )}
                         >
                           {initials(
@@ -586,25 +605,35 @@ export function ConversationList({
                         </span>
 
                         <span className="min-w-0 flex-1">
-                          <span className="flex items-baseline gap-2">
+                          <span className="flex items-baseline justify-between gap-2">
                             <span
                               className={cn(
-                                "truncate text-[13px] leading-tight text-foreground",
+                                "truncate text-[13.5px] leading-tight tracking-[-0.01em] text-slate-900",
                                 unread ? "font-semibold" : "font-medium",
                               )}
                             >
                               {conversation.contact.name ??
                                 displayPhone(conversation.contact.waId)}
                             </span>
+                            <span
+                              className={cn(
+                                "shrink-0 text-[10.5px] tabular-nums",
+                                unread
+                                  ? "font-semibold text-[#3b69c7]"
+                                  : "text-slate-400",
+                              )}
+                            >
+                              {relativeTime(conversation.lastMessageAt)}
+                            </span>
                           </span>
 
                           <span className="mt-1 flex items-center gap-1.5">
                             <span
                               className={cn(
-                                "truncate text-[11.5px]",
+                                "truncate text-[12px]",
                                 unread
-                                  ? "text-foreground/80"
-                                  : "text-muted-foreground",
+                                  ? "font-medium text-slate-700"
+                                  : "text-slate-500",
                               )}
                             >
                               {conversation.lastMessagePreview ??
@@ -616,8 +645,8 @@ export function ConversationList({
                                 className={cn(
                                   "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
                                   conversation.interest === "INTERESTED"
-                                    ? "bg-brand-soft text-brand"
-                                    : "bg-secondary text-muted-foreground",
+                                    ? "bg-blue-50 text-[#3b69c7]"
+                                    : "bg-slate-100 text-slate-500",
                                 )}
                               >
                                 {INTEREST_LABELS[conversation.interest]}
@@ -625,7 +654,7 @@ export function ConversationList({
                             ) : null}
 
                             {unread ? (
-                              <span className="ml-auto grid h-4 min-w-4 shrink-0 place-items-center rounded-full bg-brand px-1 text-[10px] font-semibold text-brand-foreground tabular-nums">
+                              <span className="ml-auto grid h-4.5 min-w-4.5 shrink-0 place-items-center rounded-full bg-[#fdba74] px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
                                 {conversation.unreadCount > 99
                                   ? "99+"
                                   : conversation.unreadCount}
@@ -635,8 +664,8 @@ export function ConversationList({
                                 className={cn(
                                   "ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium",
                                   conversation.status === "PENDING"
-                                    ? "bg-warning-soft text-warning"
-                                    : "bg-secondary text-muted-foreground",
+                                    ? "bg-orange-50 text-orange-600"
+                                    : "bg-slate-100 text-slate-500",
                                 )}
                               >
                                 {conversation.status === "PENDING"
@@ -644,21 +673,6 @@ export function ConversationList({
                                   : "Closed"}
                               </span>
                             ) : null}
-                          </span>
-
-                          {/* The time gets its own line. On the name row it
-                              competed for width with the name and read as part
-                              of it; here it sits under the preview, aligned to
-                              the row's edge the way WhatsApp stacks it. */}
-                          <span
-                            className={cn(
-                              "mt-0.5 block text-right text-[10px] tabular-nums",
-                              unread
-                                ? "font-semibold text-brand"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            {relativeTime(conversation.lastMessageAt)}
                           </span>
                         </span>
                       </button>

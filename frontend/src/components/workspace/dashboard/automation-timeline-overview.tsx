@@ -124,7 +124,10 @@ export function AutomationTimelineOverview({
     return () => observer.disconnect();
   }, [analyticsVisible]);
 
-  // Initial fetch + 60s real-time background refresh while tab is visible
+  // Initial fetch + 60s background refresh of database-backed data only.
+  // The Meta-backed overview and template list are fetched once on mount (and
+  // on explicit Refresh / Sync actions), never on every poll tick — repeating
+  // them each minute is what drove the WABA into Meta error #80008.
   useEffect(() => {
     if (modules === null) return;
     let active = true;
@@ -133,10 +136,14 @@ export function AutomationTimelineOverview({
       if (isInitial) setLoading(true);
       try {
         const [ov, rep, tsk, tpl, pipe] = await Promise.all([
-          canAnalytics ? fetchOverview().catch(() => null) : Promise.resolve(null),
+          isInitial && canAnalytics
+            ? fetchOverview().catch(() => null)
+            : Promise.resolve(null),
           canAnalytics ? fetchReport({}).catch(() => null) : Promise.resolve(null),
           canInbox ? fetchTasks("mine").catch(() => null) : Promise.resolve(null),
-          canTemplates ? fetchTemplates().catch(() => null) : Promise.resolve(null),
+          isInitial && canTemplates
+            ? fetchTemplates().catch(() => null)
+            : Promise.resolve(null),
           canCrm ? fetchPipeline().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;

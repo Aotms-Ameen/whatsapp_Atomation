@@ -30,10 +30,11 @@ export class AnalyticsController {
   ) {}
 
   /**
-   * GET /api/v1/analytics/overview — live Meta reads, cached for a minute.
-   * `?refresh=1` forces the round trip (the Refresh button). A read Meta
-   * refuses leaves its section null with the reason in `unavailable`; the
-   * other sections are still answered.
+   * GET /api/v1/analytics/overview — Meta reads, cached for ten minutes.
+   * `?refresh=1` forces the round trip (the Refresh button); while a #80008
+   * cooldown is active the cached or stored figures are served instead of
+   * calling Meta. A read Meta refuses leaves its section null with the reason
+   * in `unavailable`; the other sections are still answered.
    */
   @Get("overview")
   overview(@CurrentUser() claims: AuthClaims, @Query("refresh") refresh?: string) {

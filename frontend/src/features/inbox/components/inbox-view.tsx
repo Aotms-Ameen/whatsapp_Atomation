@@ -758,29 +758,50 @@ export function InboxView({
           line, which cost a whole band of height and left the panel reading as
           a widget on a page. As the card's own top bar they are the window's
           title strip instead. */}
-      <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-border px-3 py-2 text-[11px] text-muted-foreground sm:px-4">
-        <span className="inline-flex min-w-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200/80 bg-white/90 px-4 py-2.5 text-[12px] text-slate-500 backdrop-blur-xl sm:px-5">
+        <span className="inline-flex min-w-0 items-center gap-2.5">
           <StatusDot
             label={summary.channel.live ? "Receiving" : "Waiting for Meta"}
             tone={summary.channel.live ? "live" : "pending"}
           />
-          <span className="truncate font-medium text-foreground">
+          <span className="truncate font-semibold tracking-[-0.01em] text-slate-900">
             {summary.channel.verifiedName ?? "WhatsApp"}
           </span>
           {summary.channel.display ? (
-            <span className="hidden truncate sm:inline">
+            <span className="hidden truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 sm:inline">
               {summary.channel.display}
             </span>
           ) : null}
-          <span className="hidden shrink-0 md:inline">
-            {summary.channel.live ? "receiving" : "awaiting webhook"}
+          <span
+            className={cn(
+              "hidden shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold md:inline",
+              summary.channel.live
+                ? "bg-blue-50 text-[#3b69c7]"
+                : "bg-orange-50 text-orange-600",
+            )}
+          >
+            {summary.channel.live ? "Live webhook" : "Awaiting webhook"}
           </span>
         </span>
 
-        <span className="shrink-0 tabular-nums">
-          {summary.counts.open} open · {summary.counts.pending} pending ·{" "}
-          {summary.unread} unread
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium tabular-nums">
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-700">
+            {summary.counts.open} open
+          </span>
+          <span className="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-slate-600 sm:inline">
+            {summary.counts.pending} pending
+          </span>
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 font-semibold",
+              summary.unread > 0
+                ? "bg-[#fdba74] text-slate-950"
+                : "bg-slate-100 text-slate-500",
+            )}
+          >
+            {summary.unread} unread
+          </span>
+        </div>
       </div>
 
       {error ? (

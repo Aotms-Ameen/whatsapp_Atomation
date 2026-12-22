@@ -399,27 +399,27 @@ export function MessageThread({
           the only thing dividing it from the thread. Every control carries
           dark ink: the chips sit on the secondary plate and the avatar on the
           same one, because white-on-white would erase both. */}
-      <header className="shrink-0 border-b border-border bg-card text-foreground">
-        <div className="flex h-14 min-w-0 items-center gap-2.5 pr-2 pl-2 sm:pl-3">
+      <header className="shrink-0 border-b border-slate-200/80 bg-white/90 text-slate-900 backdrop-blur-xl">
+        <div className="flex h-15 min-w-0 items-center gap-3 pr-3 pl-3 sm:pl-4">
           <button
             type="button"
             aria-label="Back to conversations"
-            className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 xl:hidden"
+            className="grid size-8.5 shrink-0 place-items-center rounded-full text-slate-500 outline-none transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-ring/40 xl:hidden"
             onClick={onBack}
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
           </button>
 
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-[11.5px] font-semibold text-foreground">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-[12px] font-semibold text-white shadow-xs">
             {initials(conversation.contact.name, conversation.contact.waId)}
           </span>
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] leading-tight font-semibold text-foreground">
+            <p className="truncate text-[14.5px] leading-tight font-semibold tracking-[-0.015em] text-slate-900">
               {conversation.contact.name ??
                 displayPhone(conversation.contact.waId)}
             </p>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-slate-500">
               {/* An unnamed contact already uses the number as the title, so
                   repeating it here would just say the same thing twice. */}
               {conversation.contact.name ? (
@@ -685,15 +685,11 @@ export function MessageThread({
           bubble needs its hairline or it dissolves into the background. */}
       <div
         ref={scroller}
-        className="min-h-0 flex-1 overflow-y-auto bg-card px-3 py-4 sm:px-4"
+        className="min-h-0 flex-1 overflow-y-auto bg-[#f8fafc] px-4 py-5 sm:px-6"
       >
-        {/* A readable column inside the pane: at 1400px the thread is wider
-            than any comfortable line length, and bubbles hugging opposite
-            edges turn into a tennis match. The cap widens once with the pane
-            so a 1920 window does not leave a gutter on both sides. */}
-        <div className="mx-auto w-full max-w-[46rem] space-y-2 2xl:max-w-[60rem]">
+        <div className="mx-auto w-full max-w-[48rem] space-y-2.5 2xl:max-w-[60rem]">
           {entries.length === 0 ? (
-            <p className="py-10 text-center text-[13px] text-muted-foreground">
+            <p className="py-12 text-center text-[13px] text-slate-500">
               Nothing in this thread yet.
             </p>
           ) : null}
@@ -708,8 +704,8 @@ export function MessageThread({
                 key={`${entry.kind}-${entry.kind === "message" ? entry.message.id : entry.note.id}`}
               >
                 {newDay ? (
-                  <div className="flex justify-center py-2">
-                    <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  <div className="flex justify-center py-2.5">
+                    <span className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-0.5 text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase shadow-2xs backdrop-blur-md">
                       {dayLabel(entry.at)}
                     </span>
                   </div>
@@ -801,14 +797,10 @@ function Bubble({
 
         <div
           className={cn(
-            // WhatsApp draws the sender in green and the customer in white, with
-            // the ink staying dark on both — white type on #D9FDD3 is 1.2:1.
-            // The corner nearest the sender's edge is squarer, which reads as a
-            // tail without drawing an actual one.
-            "min-w-0 max-w-[85%] rounded-xl px-3 py-2 text-[13.5px] shadow-xs sm:max-w-[75%]",
+            "min-w-0 max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[14px] leading-[1.55] sm:max-w-[75%]",
             outbound
-              ? "rounded-br-sm bg-brand-soft text-foreground"
-              : "rounded-bl-sm border border-border bg-card text-foreground",
+              ? "rounded-br-sm border border-blue-200/75 bg-[#edf4ff] text-slate-900 shadow-[0_2px_10px_-6px_rgba(59,105,199,0.22)]"
+              : "rounded-bl-sm border border-slate-200/80 bg-white text-slate-900 shadow-[0_2px_10px_-6px_rgba(15,23,42,0.08)]",
           )}
         >
           {/* The message this one answers, above everything else so a reply

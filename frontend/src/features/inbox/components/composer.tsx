@@ -226,7 +226,7 @@ export function Composer({
     // panel header, so the same four buttons moved between two containers —
     // with two heights — the moment one was pressed. Anchored here they never
     // move: the panel grows upward instead.
-    <div className="flex max-h-[min(58dvh,520px)] shrink-0 flex-col border-t border-border bg-card px-3 pt-2 pb-1.5 sm:px-4">
+    <div className="flex max-h-[min(58dvh,520px)] shrink-0 flex-col border-t border-slate-200/80 bg-white/95 px-4 pt-3 pb-2 backdrop-blur-xl sm:px-5">
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {mode === "template" ? (
           <TemplatePanel
@@ -298,11 +298,11 @@ export function Composer({
           opens above them instead of replacing them. */}
       <div
         className={cn(
-          "flex shrink-0 items-end gap-1.5 rounded-xl border bg-card p-1.5 transition-colors",
-          mode === "note" ? "border-warning/40" : "border-border",
+          "flex shrink-0 items-end gap-2 rounded-2xl border bg-white p-2 shadow-[0_4px_18px_-10px_rgba(15,23,42,0.12)] transition-all",
+          mode === "note" ? "border-orange-300/80 bg-orange-50/30" : "border-slate-200/90",
           typing
             ? active
-              ? "focus-within:border-brand/40 focus-within:ring-[3px] focus-within:ring-brand/10"
+              ? "focus-within:border-[#3b69c7]/60 focus-within:ring-[3px] focus-within:ring-[#3b69c7]/12"
               : "opacity-75"
             : null,
         )}
@@ -377,7 +377,7 @@ export function Composer({
             <textarea
               ref={area}
               aria-label={mode === "note" ? "Internal note" : "Reply"}
-              className="max-h-32 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-[12.5px] leading-relaxed outline-none placeholder:text-muted-foreground"
+              className="max-h-32 min-h-9.5 flex-1 resize-none bg-transparent px-2 py-2 text-[13.5px] leading-relaxed text-slate-900 outline-none placeholder:text-slate-400"
               disabled={!active || sending}
               placeholder={
                 mode === "note"
@@ -405,8 +405,10 @@ export function Composer({
               type="button"
               aria-label={mode === "note" ? "Save note" : "Send reply"}
               className={cn(
-                "mb-1 grid size-9 shrink-0 place-items-center rounded-full text-brand-foreground transition-[background-color,opacity] hover:opacity-90 disabled:opacity-40",
-                mode === "note" ? "bg-warning" : "bg-brand",
+                "mb-0.5 grid size-9.5 shrink-0 place-items-center rounded-full shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-95 disabled:translate-y-0 disabled:opacity-40",
+                mode === "note"
+                  ? "bg-linear-to-b from-[#fdba74] to-[#fb923c] text-slate-950"
+                  : "bg-linear-to-b from-[#4a7cde] to-[#3662c2] text-white",
               )}
               disabled={!active || sending || text.trim().length === 0}
               onClick={() => void submit()}

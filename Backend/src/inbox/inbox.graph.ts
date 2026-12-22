@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { MessageKind } from "@prisma/client";
 
@@ -10,6 +10,11 @@ import {
   MetaTransportError,
   type MetaErrorBody,
 } from "../whatsapp/meta-graph";
+import {
+  graphNodeKey,
+  MetaRateLimitService,
+  parseRateLimitHeaders,
+} from "../whatsapp/meta-rate-limit";
 
 /** Uploads and downloads of customer files need more room than a lookup. */
 const TIMEOUT_MS = 30_000;
@@ -65,7 +70,10 @@ interface MediaNode {
 export class InboxGraph {
   private readonly base: string;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    @Optional() private readonly limits?: MetaRateLimitService,
+  ) {
     this.base = (
       config.get<string>("META_GRAPH_BASE_URL") ?? "https://graph.facebook.com"
     ).replace(/\/+$/, "");
@@ -579,18 +587,28 @@ export class InboxGraph {
 
     const text = await response.text();
     const payload = parseJson(text);
+    const key = graphNodeKey(url);
+    const usage = parseRateLimitHeaders(response.headers);
 
     if (!response.ok) {
       // Keep Meta's whole error body, not just its sentence: `code` is what the
       // sender classifies on (131047 means the 24-hour window closed between
       // page load and send), and `fbtrace_id` is what Meta support asks for.
       const body = (payload as { error?: MetaErrorBody } | null)?.error;
-
-      throw new MetaRequestError(
+      const failure = new MetaRequestError(
         response.status,
         body ?? { message: text.slice(0, 200) || response.statusText },
+        usage,
       );
+
+      // Capture only: sends never consult the read-side breaker, so messaging
+      // keeps working even while analytics reads are in a cooldown.
+      this.limits?.recordError(key, failure);
+      throw failure;
     }
+
+    this.limits?.recordUsage(key, usage);
+    this.limits?.recordSuccess(key);
 
     if (!payload) {
       throw new MetaTransportError("Meta returned a body that is not JSON");

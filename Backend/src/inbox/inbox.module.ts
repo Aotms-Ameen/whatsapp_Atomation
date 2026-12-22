@@ -4,6 +4,7 @@ import { AuthModule } from "../auth/auth.module";
 import { SecretBox } from "../common/crypto/secret-box";
 import { InstagramGraphModule } from "../instagram/instagram.graph.module";
 import { TemplateMediaModule } from "../templates/template-media.module";
+import { MetaRateLimitModule } from "../whatsapp/meta-rate-limit.module";
 import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { InboxController } from "./inbox.controller";
 import { InboxGraph } from "./inbox.graph";
@@ -31,7 +32,13 @@ import { MediaStorage } from "./media.storage";
  * Instagram. It is a leaf module on purpose — see the note in its own file.
  */
 @Module({
-  imports: [AuthModule, WorkspacesModule, TemplateMediaModule, InstagramGraphModule],
+  imports: [
+    AuthModule,
+    WorkspacesModule,
+    TemplateMediaModule,
+    InstagramGraphModule,
+    MetaRateLimitModule,
+  ],
   controllers: [InboxController],
   providers: [
     InboxService,

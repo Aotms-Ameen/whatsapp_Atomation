@@ -1,5 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+
+import {
+  graphNodeKey,
+  MetaRateLimitService,
+  parseRateLimitHeaders,
+  type MetaRateLimitUsage,
+} from "./meta-rate-limit";
 
 /** Meta answers slowly on a bad day; never let a request hang the API. */
 const TIMEOUT_MS = 10_000;
@@ -39,6 +46,8 @@ export class MetaRequestError extends Error {
   constructor(
     readonly status: number,
     readonly body: MetaErrorBody,
+    /** Sanitized Meta rate-limit headers from the response, when present. */
+    readonly rateLimit: MetaRateLimitUsage | null = null,
   ) {
     super(body.message);
     this.name = "MetaRequestError";
@@ -301,7 +310,10 @@ export interface TemplateAnalyticsRead {
 export class MetaGraph {
   private readonly base: string;
 
-  constructor(config: ConfigService) {
+  constructor(
+    config: ConfigService,
+    @Optional() private readonly limits?: MetaRateLimitService,
+  ) {
     this.base = (config.get<string>("META_GRAPH_BASE_URL") ?? "https://graph.facebook.com")
       .replace(/\/+$/, "");
   }
@@ -1169,14 +1181,23 @@ export class MetaGraph {
 
     const text = await response.text();
     const payload = parseJson(text);
+    const key = graphNodeKey(url);
+    const usage = parseRateLimitHeaders(response.headers);
 
     if (!response.ok) {
       const body = (payload as { error?: MetaErrorBody } | null)?.error;
-      throw new MetaRequestError(
+      const failure = new MetaRequestError(
         response.status,
         body ?? { message: text.slice(0, 200) || response.statusText },
+        usage,
       );
+
+      this.limits?.recordError(key, failure);
+      throw failure;
     }
+
+    this.limits?.recordUsage(key, usage);
+    this.limits?.recordSuccess(key);
 
     if (!payload) {
       throw new MetaTransportError("Meta returned a body that is not JSON");
@@ -1221,14 +1242,23 @@ export class MetaGraph {
 
     const text = await response.text();
     const payload = parseJson(text);
+    const key = graphNodeKey(url);
+    const usage = parseRateLimitHeaders(response.headers);
 
     if (!response.ok) {
       const body = (payload as { error?: MetaErrorBody } | null)?.error;
-      throw new MetaRequestError(
+      const failure = new MetaRequestError(
         response.status,
         body ?? { message: text.slice(0, 200) || response.statusText },
+        usage,
       );
+
+      this.limits?.recordError(key, failure);
+      throw failure;
     }
+
+    this.limits?.recordUsage(key, usage);
+    this.limits?.recordSuccess(key);
 
     if (!payload) {
       throw new MetaTransportError("Meta returned a body that is not JSON");

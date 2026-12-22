@@ -36,4 +36,8 @@ export interface TemplateListPayload {
   syncedAt: string | null;
   stale: boolean;
   warning?: string;
+  /** When the last list sync failed, so the screen can show how old the data is. */
+  lastFailureAt?: string;
+  /** When the sync cooldown ends and Meta may be asked again. */
+  retryAfter?: string;
 }

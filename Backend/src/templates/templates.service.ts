@@ -22,6 +22,11 @@ import {
   type MessageTemplateDetails,
   type TemplateAnalyticsPoint,
 } from "../whatsapp/meta-graph";
+import {
+  isRateLimitError,
+  MetaRateLimitService,
+  rateLimitCooldownMessage,
+} from "../whatsapp/meta-rate-limit";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import type { CreateTemplateDto } from "./dto/create-template.dto";
 import type { UpdateTemplateDto } from "./dto/update-template.dto";
@@ -44,11 +49,15 @@ import { buildComponents, problemsIn, type TemplateDraft } from "./templates.pay
 import type { TemplateFacts, TemplateListPayload } from "./templates.view";
 
 /**
- * How long the cache is trusted. Meta re-reviews templates continuously, so a
- * list read a minute ago is good enough to render; anything older asks again.
- * A create or a status webhook refreshes independently of this window.
+ * How long a synced template list is trusted. Template sync is no longer
+ * driven by dashboard polling, so a ten-minute window keeps the screen fresh
+ * from the local cache without spending WABA quota on every page view. A
+ * create or a status webhook refreshes independently of this window.
  */
-const SYNC_TTL_MS = 60_000;
+const SYNC_TTL_MS = 10 * 60_000;
+
+/** Pause before another template list sync after a non-rate-limit failure. */
+const SYNC_FAILURE_COOLDOWN_MS = 5 * 60_000;
 
 const NO_TOKEN =
   "The stored access token cannot be read. Reconnect the number and try again.";
@@ -101,6 +110,11 @@ export interface UploadedTemplateMedia {
 @Injectable()
 export class TemplatesService {
   private readonly logger = new Logger(TemplatesService.name);
+  /** Last failed list sync per workspace, so a failing poll cannot re-hit Meta. */
+  private readonly syncFailures = new Map<
+    string,
+    { lastFailureAt: number; cooldownUntil: number; error: string }
+  >();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -109,6 +123,7 @@ export class TemplatesService {
     private readonly workspaces: WorkspacesService,
     private readonly storage: MediaStorage,
     private readonly config: ConfigService,
+    private readonly limits: MetaRateLimitService,
   ) {}
 
   async list(claims: AuthClaims, refresh: boolean): Promise<TemplateListPayload> {
@@ -141,6 +156,43 @@ export class TemplatesService {
     }
 
     try {
+      const now = Date.now();
+      const open = this.limits.openFor(target.businessAccountId, now);
+      const lastFailure = this.syncFailures.get(workspaceId);
+      const activeFailure =
+        lastFailure && lastFailure.cooldownUntil > now ? lastFailure : null;
+
+      // A failed sync, or an open #80008 breaker, pauses Meta reads and keeps
+      // serving the stored list with the failure timestamp and retry time.
+      if (open || activeFailure) {
+        const retryAt = Math.max(
+          open ? open.openUntil : 0,
+          activeFailure ? activeFailure.cooldownUntil : 0,
+        );
+        const failedAt = activeFailure ? activeFailure.lastFailureAt : open!.openedAt;
+        const warning = open
+          ? `${rateLimitCooldownMessage(open.openUntil - now)}${
+              activeFailure
+                ? ` Last template sync failed at ${new Date(
+                    activeFailure.lastFailureAt,
+                  ).toISOString()}: ${activeFailure.error}`
+                : ""
+            }`
+          : `Template sync paused after a failure at ${new Date(
+              activeFailure!.lastFailureAt,
+            ).toISOString()}: ${activeFailure!.error}`;
+
+        return {
+          connected: true,
+          templates: rows.map(facts),
+          syncedAt: syncedAt ? syncedAt.toISOString() : null,
+          stale: true,
+          warning,
+          lastFailureAt: new Date(failedAt).toISOString(),
+          retryAfter: new Date(retryAt).toISOString(),
+        };
+      }
+
       const { items, complete } = await this.meta.listMessageTemplates(
         target.version,
         target.businessAccountId,
@@ -148,6 +200,7 @@ export class TemplatesService {
       );
 
       await this.store(workspaceId, items, complete);
+      this.syncFailures.delete(workspaceId);
 
       const synced = await this.cached(workspaceId);
       return {
@@ -158,15 +211,37 @@ export class TemplatesService {
       };
     } catch (error) {
       // A failed sync must not look like an empty account. The cache is served
-      // with the reason attached, and the screen says the list may be behind.
-      this.logger.warn(`Template sync failed: ${explain(error)}`);
+      // with the reason and timestamps attached, and the next attempts are
+      // paused until the cooldown passes so a failure cannot loop on Meta.
+      const at = Date.now();
+      const reason = explain(error);
+      const breaker =
+        this.limits.openFor(target.businessAccountId, at) ??
+        (isRateLimitError(error)
+          ? this.limits.recordError(target.businessAccountId, error, at)
+          : null);
+      const cooldownMs = Math.max(
+        this.failureCooldownMs(),
+        breaker ? breaker.openUntil - at : 0,
+      );
+      const cooldownUntil = at + cooldownMs;
+
+      this.syncFailures.set(workspaceId, {
+        lastFailureAt: at,
+        cooldownUntil,
+        error: reason,
+      });
+
+      this.logger.warn(`Template sync failed: ${reason}`);
 
       return {
         connected: true,
         templates: rows.map(facts),
         syncedAt: syncedAt ? syncedAt.toISOString() : null,
         stale: true,
-        warning: explain(error),
+        warning: reason,
+        lastFailureAt: new Date(at).toISOString(),
+        retryAfter: new Date(cooldownUntil).toISOString(),
       };
     }
   }
@@ -639,6 +714,11 @@ export class TemplatesService {
       warning = target
         ? "This template has no Meta id yet, so Meta has nothing to report for it."
         : "No WhatsApp number is connected, so Meta cannot be asked about this template.";
+    } else if (this.limits.openFor(target.businessAccountId)) {
+      unavailable.push("Message performance", "Cost");
+      warning = rateLimitCooldownMessage(
+        this.limits.remainingMs(target.businessAccountId),
+      );
     } else {
       try {
         const read = await this.meta.getTemplateAnalytics({
@@ -758,6 +838,20 @@ export class TemplatesService {
 
     const points: TemplateAnalyticsPoint[] = [];
     let currency: string | null = null;
+
+    if (this.limits.openFor(target.businessAccountId)) {
+      return {
+        window,
+        currency: null,
+        insightsEnabled,
+        rows: blankRows(catalogue),
+        totals: { delivered: null, spent: null },
+        unavailable: ["Delivered", "Cost"],
+        warning: rateLimitCooldownMessage(
+          this.limits.remainingMs(target.businessAccountId),
+        ),
+      };
+    }
 
     try {
       // Meta caps one read at ten ids; a larger catalogue takes several reads.
@@ -1105,6 +1199,20 @@ export class TemplatesService {
     } catch {
       return null;
     }
+  }
+
+  /** Overridable for tests; a failed sync pauses the next attempt by default. */
+  private failureCooldownMs(): number {
+    try {
+      const raw = this.config.get<string>("TEMPLATES_SYNC_COOLDOWN_MS");
+      const parsed =
+        typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : NaN;
+      if (Number.isFinite(parsed) && parsed > 0) return Math.round(parsed);
+    } catch {
+      // Fall through to the default.
+    }
+
+    return SYNC_FAILURE_COOLDOWN_MS;
   }
 }
 

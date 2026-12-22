@@ -25,6 +25,11 @@ import {
   type PricingDimension,
   type TemplateAnalyticsPoint,
 } from "../whatsapp/meta-graph";
+import {
+  isRateLimitError,
+  MetaRateLimitService,
+  rateLimitCooldownMessage,
+} from "../whatsapp/meta-rate-limit";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 
 /** Meta answers `template_analytics` for ninety days, so that is the window. */
@@ -145,6 +150,7 @@ export class AnalyticsSyncService {
     private readonly box: SecretBox,
     private readonly meta: MetaGraph,
     private readonly workspaces: WorkspacesService,
+    private readonly limits: MetaRateLimitService,
   ) {}
 
   /**
@@ -283,6 +289,19 @@ export class AnalyticsSyncService {
       );
     }
 
+    // While the #80008 breaker is open the sync makes no Meta calls at all;
+    // the run is recorded as failed with the cooldown reason so the screen says
+    // why nothing moved instead of hammering Meta again.
+    const open = this.limits.openFor(account.businessAccountId);
+
+    if (open) {
+      return this.fail(
+        run,
+        workspaceId,
+        rateLimitCooldownMessage(open.openUntil - Date.now()),
+      );
+    }
+
     const end = Math.floor(startedAt.getTime() / 1000);
     const start = end - WINDOW_DAYS * 86_400;
 
@@ -330,6 +349,12 @@ export class AnalyticsSyncService {
       problems.push(
         "No template has a Meta id yet, so Meta has nothing to report per template.",
       );
+    } else if (this.limits.openFor(account.businessAccountId)) {
+      problems.push(
+        `Template analytics: ${rateLimitCooldownMessage(
+          this.limits.remainingMs(account.businessAccountId),
+        )}`,
+      );
     } else {
       try {
         const written = await this.syncTemplates({
@@ -352,19 +377,27 @@ export class AnalyticsSyncService {
 
     let pricingRows = 0;
 
-    try {
-      pricingRows = await this.syncPricing({
-        workspaceId,
-        accountId: account.id,
-        wabaId: account.businessAccountId,
-        version: account.graphVersion,
-        token,
-        start,
-        end,
-        currency,
-      });
-    } catch (error) {
-      problems.push(`Pricing analytics: ${explain(error)}`);
+    if (this.limits.openFor(account.businessAccountId)) {
+      problems.push(
+        `Pricing analytics: ${rateLimitCooldownMessage(
+          this.limits.remainingMs(account.businessAccountId),
+        )}`,
+      );
+    } else {
+      try {
+        pricingRows = await this.syncPricing({
+          workspaceId,
+          accountId: account.id,
+          wabaId: account.businessAccountId,
+          version: account.graphVersion,
+          token,
+          start,
+          end,
+          currency,
+        });
+      } catch (error) {
+        problems.push(`Pricing analytics: ${explain(error)}`);
+      }
     }
 
     const prunedRows = await this.prune(workspaceId);
@@ -789,7 +822,7 @@ export class AnalyticsSyncService {
       }
     }
 
-    if (fallback) {
+    if (fallback && !isRateLimitError(last)) {
       try {
         return await fallback();
       } catch (error) {
@@ -915,12 +948,16 @@ function chunk<T>(items: T[], size: number): T[][] {
 }
 
 /** Meta's transient codes: unknown error, service down, throttling. */
-const RETRY_CODES = new Set([1, 2, 4, 17, 32, 341, 613, 80004, 131056]);
+const RETRY_CODES = new Set([1, 2, 4, 17, 32, 341, 613, 131056]);
 
 function retryable(error: unknown): boolean {
   if (error instanceof MetaTransportError) return true;
 
   if (!(error instanceof MetaRequestError)) return false;
+
+  // A WABA rate limit (#80008 or its usage headers) is never retried: the
+  // quota is shared across every read, and another attempt extends the wait.
+  if (isRateLimitError(error)) return false;
 
   if (error.status >= 500) return true;
 

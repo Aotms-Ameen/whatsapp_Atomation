@@ -11,6 +11,11 @@ import {
   type PricingPoint,
   type WabaAnalyticsPoint,
 } from "../whatsapp/meta-graph";
+import {
+  isRateLimitError,
+  MetaRateLimitService,
+  rateLimitCooldownMessage,
+} from "../whatsapp/meta-rate-limit";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import type {
   AnalyticsHour,
@@ -25,13 +30,14 @@ const WINDOW_DAYS = 28;
 const DAY_SECONDS = 86_400;
 
 /**
- * How long one workspace's answer is reused. Meta's analytics lag by minutes,
- * so a minute-old read is the same answer to the customer's eye.
+ * How long one workspace's answer is reused. Meta's analytics lag by minutes
+ * and the dashboard no longer polls live reads every minute, so ten minutes
+ * of reuse keeps the screen responsive without spending WABA quota on it.
  */
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 10 * 60_000;
 
-/** A cached answer is dropped once it is this old, so restarts are the only leak. */
-const CACHE_MAX_AGE_MS = 15 * 60_000;
+/** A cached answer may be served stale during a cooldown for up to a day. */
+const CACHE_MAX_AGE_MS = 24 * 60 * 60_000;
 
 const NO_TOKEN =
   "The stored access token cannot be read. Reconnect the number and try again.";
@@ -42,37 +48,75 @@ const INCOMING = [100];
 /**
  * The Overview screen's data, read live from the connected Meta account.
  *
- * Nothing here is stored: analytics are a projection of Meta's own numbers,
- * and a local copy would only be a copy that drifts. The six reads are run
- * together and judged separately, because Meta answering one of them with an
- * error says nothing about the other five — a blank spend panel must not take
- * the volume trend with it. When no read succeeds at all, the last good answer
- * is served with `stale: true` rather than a screen of zeroes.
+ * Nothing here is stored live: analytics are a projection of Meta's own
+ * numbers, and a local copy would only be a copy that drifts. The six reads are
+ * run together and judged separately, because Meta answering one of them with
+ * an error says nothing about the other five — a blank spend panel must not
+ * take the volume trend with it. When no read succeeds at all — or the #80008
+ * circuit breaker is open — the last good cached answer is served with
+ * `stale: true`; without one, the daily figures stored by the sync job are
+ * served instead of a screen of zeroes or another Meta call.
  */
 @Injectable()
 export class AnalyticsService {
   private readonly logger = new Logger(AnalyticsService.name);
   private readonly cache = new Map<string, { at: number; payload: AnalyticsOverview }>();
+  /** One live read per workspace at a time; concurrent polls share it. */
+  private readonly pending = new Map<string, Promise<AnalyticsOverview>>();
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly box: SecretBox,
     private readonly meta: MetaGraph,
     private readonly workspaces: WorkspacesService,
+    private readonly limits: MetaRateLimitService,
   ) {}
 
   async overview(claims: AuthClaims, refresh: boolean): Promise<AnalyticsOverview> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const cached = this.cache.get(workspaceId);
+    const cached = this.cachedFor(workspaceId);
 
     if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return cached.payload;
     }
 
+    const inflight = this.pending.get(workspaceId);
+    if (inflight) return inflight;
+
+    const work = this.load(workspaceId).finally(() => {
+      this.pending.delete(workspaceId);
+    });
+
+    this.pending.set(workspaceId, work);
+
+    return work;
+  }
+
+  private async load(workspaceId: string): Promise<AnalyticsOverview> {
     const target = await this.target(workspaceId);
 
     if (!target) return disconnected();
+
+    const cached = this.cachedFor(workspaceId);
+    const open = this.limits.openFor(target.businessAccountId);
+
+    if (open) {
+      const warning = rateLimitCooldownMessage(open.openUntil - Date.now());
+
+      if (cached) {
+        return {
+          ...cached.payload,
+          stale: true,
+          warning: `${warning} Showing cached analytics from ${new Date(cached.at).toISOString()}.`,
+        };
+      }
+
+      const stored = await this.storedOverview(workspaceId, target, warning);
+      if (stored) return stored;
+
+      throw new BadGatewayException(warning);
+    }
 
     const end = Math.floor(Date.now() / 1000);
     const start = end - WINDOW_DAYS * DAY_SECONDS;
@@ -80,6 +124,7 @@ export class AnalyticsService {
 
     const unavailable: string[] = [];
     let failure: unknown = null;
+    let throttled: unknown = null;
 
     const read = async <T>(label: string, work: Promise<T>): Promise<T | null> => {
       try {
@@ -87,6 +132,7 @@ export class AnalyticsService {
       } catch (error) {
         unavailable.push(label);
         failure = failure ?? error;
+        if (isRateLimitError(error)) throttled = throttled ?? error;
         this.logger.warn(`Analytics read failed (${label}): ${explain(error)}`);
         return null;
       }
@@ -147,12 +193,21 @@ export class AnalyticsService {
       ),
     ]);
 
-    // Nothing came back. A cached answer from earlier today is the honest
-    // screen; without one, saying Meta refused is better than inventing zeroes.
+    // Any #80008 during the fan-out opens the breaker. Prefer the last complete
+    // cached answer over a partial screen while the cooldown is active.
+    if (throttled && cached) {
+      return { ...cached.payload, stale: true, warning: explain(throttled) };
+    }
+
+    // Nothing came back. A cached answer, then stored daily figures, are the
+    // honest screen; without either, saying Meta refused beats inventing zeroes.
     if (unavailable.length === 6) {
       if (cached) {
         return { ...cached.payload, stale: true, warning: explain(failure) };
       }
+
+      const stored = await this.storedOverview(workspaceId, target, explain(failure));
+      if (stored) return stored;
 
       throw new BadGatewayException(explain(failure));
     }
@@ -177,6 +232,145 @@ export class AnalyticsService {
     return payload;
   }
 
+  /**
+   * Stored daily template figures and pricing rows, used only when Meta cannot
+   * be asked. These are what the daily sync job last wrote, not estimates.
+   */
+  private async storedOverview(
+    workspaceId: string,
+    target: { businessAccountId: string; currency: string | null },
+    warning: string,
+  ): Promise<AnalyticsOverview | null> {
+    const now = new Date();
+    const end = Math.floor(now.getTime() / 1000);
+    const start = end - WINDOW_DAYS * DAY_SECONDS;
+    const fromDay = utcDay(new Date(start * 1000));
+    const toDay = utcDay(now);
+
+    let templates: {
+      date: Date;
+      sentCount: number;
+      deliveredCount: number;
+      lastSyncedAt: Date | null;
+    }[] = [];
+    let pricingRows: {
+      pricingCategory: string;
+      volume: number;
+      cost: unknown;
+      lastSyncedAt: Date | null;
+    }[] = [];
+
+    try {
+      [templates, pricingRows] = await Promise.all([
+        this.prisma.templateDailyStat.findMany({
+          where: { workspaceId, date: { gte: fromDay, lte: toDay } },
+          select: {
+            date: true,
+            sentCount: true,
+            deliveredCount: true,
+            lastSyncedAt: true,
+          },
+        }),
+        this.prisma.pricingDailyStat.findMany({
+          where: { workspaceId, date: { gte: fromDay, lte: toDay } },
+          select: {
+            pricingCategory: true,
+            volume: true,
+            cost: true,
+            lastSyncedAt: true,
+          },
+        }),
+      ]);
+    } catch (error) {
+      this.logger.warn(
+        `Stored analytics fallback failed for ${workspaceId}: ${explain(error)}`,
+      );
+      return null;
+    }
+
+    if (templates.length === 0 && pricingRows.length === 0) return null;
+
+    const days = new Map<string, { sent: number; delivered: number }>();
+    let latest: Date | null = null;
+
+    for (const row of templates) {
+      const at = row.date.getTime();
+      const key = new Date(at).toISOString();
+      const day = days.get(key) ?? { sent: 0, delivered: 0 };
+
+      day.sent += row.sentCount;
+      day.delivered += row.deliveredCount;
+      days.set(key, day);
+
+      if (row.lastSyncedAt && (!latest || row.lastSyncedAt > latest)) {
+        latest = row.lastSyncedAt;
+      }
+    }
+
+    const categories = new Map<string, { volume: number; cost: number; priced: boolean }>();
+
+    for (const row of pricingRows) {
+      const category = (row.pricingCategory ?? "").trim().toUpperCase();
+      const cost = decimalToNumber(row.cost);
+
+      if (category) {
+        const entry = categories.get(category) ?? { volume: 0, cost: 0, priced: false };
+        entry.volume += row.volume ?? 0;
+        if (cost !== null) {
+          entry.cost += cost;
+          entry.priced = true;
+        }
+        categories.set(category, entry);
+      }
+
+      if (row.lastSyncedAt && (!latest || row.lastSyncedAt > latest)) {
+        latest = row.lastSyncedAt;
+      }
+    }
+
+    const daily = [...days.entries()]
+      .map(([at, day]) => ({ start: at, sent: day.sent, delivered: day.delivered }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+
+    const pricingRowsOut: AnalyticsPricing[] = [...categories.entries()]
+      .map(([category, entry]) => ({
+        category,
+        volume: entry.volume,
+        cost: entry.priced ? entry.cost : null,
+      }))
+      .sort((a, b) => b.volume - a.volume);
+
+    return {
+      connected: true,
+      window: { start: isoOf(start), end: isoOf(end), days: WINDOW_DAYS },
+      // Stored template stats do not separate inbound replies, so totals stay
+      // absent rather than claiming an inbound count the database never had.
+      totals: null,
+      daily: daily.length > 0 ? daily : null,
+      hourly: null,
+      monthly: null,
+      pricing: pricingRowsOut.length > 0 ? pricingRowsOut : null,
+      currency: target.currency,
+      unavailable: ["totals", "hourly", "monthly"],
+      syncedAt: latest ? latest.toISOString() : null,
+      stale: true,
+      warning: `${warning} Showing stored daily analytics from the database.`,
+    };
+  }
+
+  private cachedFor(workspaceId: string): { at: number; payload: AnalyticsOverview } | null {
+    const cached = this.cache.get(workspaceId);
+
+    if (!cached) return null;
+
+    if (Date.now() - cached.at > CACHE_MAX_AGE_MS) {
+      this.cache.delete(workspaceId);
+      return null;
+    }
+
+    return cached;
+  }
+
   private remember(workspaceId: string, payload: AnalyticsOverview): void {
     const cutoff = Date.now() - CACHE_MAX_AGE_MS;
 
@@ -196,11 +390,13 @@ export class AnalyticsService {
     version: string;
     businessAccountId: string;
     token: string;
+    currency: string | null;
   } | null> {
     const row = await defaultAccount(this.prisma, workspaceId, {
       graphVersion: true,
       businessAccountId: true,
       accessTokenCipher: true,
+      currency: true,
     });
 
     if (!row) return null;
@@ -213,6 +409,7 @@ export class AnalyticsService {
       version: row.graphVersion,
       businessAccountId: row.businessAccountId,
       token,
+      currency: row.currency,
     };
   }
 
@@ -340,6 +537,28 @@ function pricingOf(points: PricingPoint[]): AnalyticsPricing[] {
 
 function isoOf(seconds: number): string {
   return new Date(seconds * 1000).toISOString();
+}
+
+/** Midnight UTC for a DATE column. */
+function utcDay(at: Date): Date {
+  return new Date(
+    Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()),
+  );
+}
+
+/** Prisma Decimal, number or numeric string → number, or null when absent. */
+function decimalToNumber(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (typeof value === "object" && "toNumber" in value) {
+    const parsed = Number((value as { toNumber: () => number }).toNumber());
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 /** Meta's own sentence when it gave one, then the transport reason. */
