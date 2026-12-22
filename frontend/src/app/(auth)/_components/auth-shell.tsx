@@ -33,10 +33,10 @@ export function AuthShell({ children, login = false }: { children: ReactNode; lo
       <Link
         data-embed-chrome
         className="absolute left-4 top-4 z-10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all duration-200 hover:-translate-y-0.5 hover:bg-secondary hover:text-foreground sm:left-6 sm:top-6"
-        href="/"
+        href={login ? "https://crm.aotms.com/" : "/"}
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
-        Back to site
+        {login ? "Back to CRM" : "Back to site"}
       </Link>
 
       {login && <aside className="ap-intro" aria-label="WhatsApp CRM">
@@ -51,10 +51,8 @@ export function AuthShell({ children, login = false }: { children: ReactNode; lo
           <div className="ap-msg out">Booked for 11 AM. See you then! ✓✓</div>
         </div>
       </aside>}
-      <div className="relative z-10 flex w-full max-w-sm flex-col items-center gap-8 justify-self-center">
-        {/* No plate behind the mark any more: the ivory one existed because the
-            wordmark's orange vanished on the old burnt field, and on white it
-            would only be a rectangle around a white box. */}
+      <div className={login ? "ap-signin" : "relative z-10 flex w-full max-w-sm flex-col items-center gap-8 justify-self-center"}>
+        <div className={login ? "ap-signin-heading" : undefined}>
         <Image
           alt={site.logo.alt}
           className="h-8 w-auto"
@@ -64,6 +62,8 @@ export function AuthShell({ children, login = false }: { children: ReactNode; lo
           width={site.logo.width}
         />
 
+        {login && <span>Sign in</span>}
+        </div>
         {children}
       </div>
     </main>
