@@ -124,3 +124,55 @@ test("a workspace id that does not exist is 503", async () => {
   stubFetch(STAFF);
   await assert.rejects(new CrmLoginService(config(), prisma(false) as never).exchange(CRM_TOKEN), ServiceUnavailableException);
 });
+
+test("staff without WhatsApp access get no session and no seat", async () => {
+  const calls = stubFetch({ ...STAFF, role: "employee", productAccess: { whatsapp: false } });
+  const db = prisma();
+  await assert.rejects(new CrmLoginService(config(), db as never).exchange(CRM_TOKEN), /not part of your access/);
+  assert.ok(calls.every((c) => !c.url.includes("/auth/v1/")));
+  assert.equal(db.members.length, 0);
+});
+
+function seatsDb(found: string[]) {
+  const seen: Record<string, unknown> = {};
+  const record = (name: string, count = 0) => (input: unknown) => {
+    seen[name] = input;
+    return Promise.resolve({ count });
+  };
+  return {
+    seen,
+    workspace: { findUnique: async () => ({ ownerId: "owner" }) },
+    workspaceMember: {
+      findMany: async (input: unknown) => {
+        seen.find = input;
+        return found.map((userId) => ({ userId }));
+      },
+      deleteMany: record("seats", found.length),
+    },
+    followUpTask: { updateMany: record("tasks") },
+    conversation: { updateMany: record("chats") },
+    $transaction: (work: Promise<unknown>[]) => Promise.all(work),
+  };
+}
+
+test("access sync removes refused staff from AOTMS's workspace only, never the owner", async () => {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ refused: ["Gone@AOTMS.test"] }), { status: 200 })) as typeof fetch;
+  const db = seatsDb(["u1"]);
+  assert.deepEqual(await new CrmLoginService(config(), db as never).syncAccess("ticket"), { removed: 1 });
+  const where = (db.seen.find as { where: Record<string, unknown> }).where;
+  assert.equal(where.workspaceId, WORKSPACE);
+  assert.deepEqual(where.userId, { not: "owner" });
+  assert.deepEqual(where.role, { not: "OWNER" });
+  assert.deepEqual(where.user, { email: { in: ["gone@aotms.test"], mode: "insensitive" } });
+  assert.deepEqual((db.seen.tasks as { data: unknown }).data, { assignedToUserId: "owner" });
+});
+
+test("access sync changes nothing when the CRM rejects the ticket or fails", async () => {
+  const db = seatsDb(["u1"]);
+  const service = new CrmLoginService(config(), db as never);
+  globalThis.fetch = (async () => new Response("{}", { status: 401 })) as typeof fetch;
+  await assert.rejects(service.syncAccess("ticket"), UnauthorizedException);
+  globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+  await assert.rejects(service.syncAccess("ticket"), ServiceUnavailableException);
+  assert.deepEqual(db.seen, {});
+});

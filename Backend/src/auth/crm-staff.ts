@@ -14,12 +14,15 @@ export interface CrmProfile {
   name?: unknown;
   displayName?: unknown;
   role?: unknown;
+  accessProfile?: unknown;
   department?: unknown;
   designation?: unknown;
   isActive?: unknown;
   approvalStatus?: unknown;
   /** Set on a client business's people. AOTMS's own staff have none. */
   clientAccount?: unknown;
+  /** Which AOTMS products the CRM lets this person open (My Team → Module Permissions). */
+  productAccess?: { whatsapp?: unknown } | null;
 }
 
 export type StaffRole = "ADMIN" | "MANAGER" | "AGENT";
@@ -32,7 +35,7 @@ export type StaffVerdict =
       designation: string | null;
       role: StaffRole;
     }
-  | { ok: false; reason: "no-email" | "inactive" | "client-account" };
+  | { ok: false; reason: "no-email" | "inactive" | "client-account" | "no-access" };
 
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
@@ -71,6 +74,14 @@ export function judgeCrmProfile(profile: CrmProfile | null | undefined): StaffVe
   if (profile.clientAccount !== null && profile.clientAccount !== undefined && profile.clientAccount !== "") {
     return { ok: false, reason: "client-account" };
   }
+
+  // Admin and Managers, or staff with WhatsApp ticked in the CRM. A CRM that does
+  // not send the answer yet is read strictly: by role alone.
+  const role = text(profile.role)?.toLowerCase();
+  const allowed = profile.productAccess
+    ? profile.productAccess.whatsapp === true
+    : role === "admin" || role === "manager" || text(profile.accessProfile) === "admin";
+  if (!allowed) return { ok: false, reason: "no-access" };
 
   return {
     ok: true,

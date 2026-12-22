@@ -16,6 +16,7 @@ test("an approved AOTMS staff member is accepted, address lower-cased", () => {
     email: " Staff@AOTMS.test ",
     name: "Test Staff",
     role: "employee",
+    productAccess: { whatsapp: true },
     designation: "Tele Caller",
     approvalStatus: "approved",
     isActive: true,
@@ -45,4 +46,15 @@ test("pending, rejected and inactive accounts are refused; an admin always passe
 test("a profile without an email is refused", () => {
   assert.deepEqual(judgeCrmProfile({ name: "No Email" }), { ok: false, reason: "no-email" });
   assert.deepEqual(judgeCrmProfile(null), { ok: false, reason: "no-email" });
+});
+
+test("staff need WhatsApp access in the CRM; an older CRM answer falls back to the role", () => {
+  const email = "s@aotms.test";
+  const no = { ok: false, reason: "no-access" };
+  assert.deepEqual(judgeCrmProfile({ email, role: "employee", productAccess: { whatsapp: false } }), no);
+  assert.deepEqual(judgeCrmProfile({ email, role: "manager", productAccess: { whatsapp: false } }), no);
+  assert.equal(judgeCrmProfile({ email, role: "employee", productAccess: { whatsapp: true } }).ok, true);
+  assert.deepEqual(judgeCrmProfile({ email, role: "employee" }), no);
+  assert.equal(judgeCrmProfile({ email, role: "manager" }).ok, true);
+  assert.equal(judgeCrmProfile({ email, role: "employee", accessProfile: "admin" }).ok, true);
 });
