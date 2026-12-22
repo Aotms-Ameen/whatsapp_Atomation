@@ -648,7 +648,22 @@ export class WhatsAppService {
 
     const row = await this.prisma.whatsAppAccount.upsert({
       where: { phoneNumberId: phoneId },
-      create: { userId, workspaceId, isDefault, ...values },
+      create: {
+        user: { connect: { id: userId } },
+        workspace: { connect: { id: workspaceId } },
+        // `whatsapp_accounts.id` is a foreign key to its channel identity
+        // row, so the parent must be created in the same write.
+        channel: {
+          create: {
+            workspaceId,
+            userId,
+            channel: "WHATSAPP",
+            externalId: phoneId,
+          },
+        },
+        isDefault,
+        ...values,
+      },
       update: values,
       select: ACCOUNT_SELECT,
     });
@@ -787,7 +802,22 @@ export class WhatsAppService {
 
     const row = await this.prisma.whatsAppAccount.upsert({
       where: { phoneNumberId },
-      create: { userId, workspaceId, isDefault, ...values },
+      create: {
+        user: { connect: { id: userId } },
+        workspace: { connect: { id: workspaceId } },
+        // `whatsapp_accounts.id` is a foreign key to its channel identity
+        // row, so the parent must be created in the same write.
+        channel: {
+          create: {
+            workspaceId,
+            userId,
+            channel: "WHATSAPP",
+            externalId: phoneNumberId,
+          },
+        },
+        isDefault,
+        ...values,
+      },
       update: values,
       select: ACCOUNT_SELECT,
     });

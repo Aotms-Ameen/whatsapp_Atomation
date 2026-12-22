@@ -125,6 +125,25 @@ test("a finish that names only the account connects its one number", async () =>
   assert.match(result.summary, /Connected/);
 });
 
+test("a new number is written with the channel identity row it hangs off", async () => {
+  const { service: whatsapp, written } = service(["109800000000000"]);
+
+  await whatsapp.connectEmbedded(claims, wabaOnly);
+
+  // `whatsapp_accounts.id` references `channel_accounts.id`; a create without
+  // the parent row is refused by Postgres before the connection is stored.
+  assert.deepEqual(written[0].channel, {
+    create: {
+      workspaceId: "ws-1",
+      userId: "user-1",
+      channel: "WHATSAPP",
+      externalId: "109800000000000",
+    },
+  });
+  assert.deepEqual(written[0].user, { connect: { id: "user-1" } });
+  assert.deepEqual(written[0].workspace, { connect: { id: "ws-1" } });
+});
+
 test("a number that stays in the business app is reported as shared", async () => {
   const { service: whatsapp } = service(["109800000000000"], true);
 
