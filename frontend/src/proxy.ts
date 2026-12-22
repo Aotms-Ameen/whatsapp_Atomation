@@ -1,4 +1,4 @@
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 import { updateSession } from "@/lib/supabase/proxy";
 
@@ -15,6 +15,17 @@ export async function proxy(request: NextRequest) {
       status: 410,
       headers: { "Cache-Control": "no-store" },
     });
+  }
+  // Use the same entry point as the CRM product picker. Keep query parameters
+  // for invitations and leave the existing /login session checks in charge.
+  if (
+    (request.method === "GET" || request.method === "HEAD") &&
+    request.nextUrl.hostname === "whatsapp.aotms.com" &&
+    request.nextUrl.pathname === "/"
+  ) {
+    const login = request.nextUrl.clone();
+    login.pathname = "/login";
+    return NextResponse.redirect(login, 307);
   }
   return updateSession(request);
 }
