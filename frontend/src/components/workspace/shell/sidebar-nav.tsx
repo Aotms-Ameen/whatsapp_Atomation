@@ -21,15 +21,6 @@ import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import type { ConnectionStatus } from "@/lib/api/whatsapp-status";
 import { cn } from "@/lib/utils";
 
-/** Accent dots for secondary section items, echoing the reference's glowing markers. */
-const PROJECT_DOT_TONES = [
-  "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.75)]",
-  "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]",
-  "bg-pink-400 shadow-[0_0_8px_rgba(244,114,182,0.75)]",
-  "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.75)]",
-  "bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.75)]",
-] as const;
-
 /** The dot's colour and the words that say the same thing. */
 function dotFor(
   item: WorkspaceNavItem,
@@ -216,14 +207,10 @@ export function SidebarNav({
             </div>
 
             <CollapsibleContent>
-              <ul className="space-y-1.5">
-                {group.items.map((item, itemIndex) => {
+              <ul className="space-y-2">
+                {group.items.map((item) => {
                   const isActive = isNavItemActive(item.href, pathname);
                   const dot = dotFor(item, whatsapp);
-                  const accentDot =
-                    PROJECT_DOT_TONES[
-                      (groupIndex * 3 + itemIndex) % PROJECT_DOT_TONES.length
-                    ];
 
                   return (
                     <li key={item.href} className="relative">
@@ -232,30 +219,22 @@ export function SidebarNav({
                         onClick={onNavigate}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
-                          "group/item flex h-10 items-center gap-2.5 pl-3.5 text-[13.5px] leading-tight transition-[background,color,box-shadow,margin] duration-200 ease-out motion-reduce:transition-none",
+                          "group/item flex h-11 items-center gap-3 pl-4 text-[14px] leading-tight transition-[background,color,box-shadow,margin] duration-200 ease-out motion-reduce:transition-none",
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60",
                           isActive
                             ? "aurora-nav-active mr-0 rounded-l-full rounded-r-none pr-5 font-semibold text-slate-900"
-                            : "mr-2.5 rounded-2xl pr-3 font-medium text-white/75 hover:bg-white/[0.09] hover:text-white hover:ring-1 hover:ring-white/12",
+                            : "aurora-nav-pill mr-2.5 rounded-full pr-3.5 font-medium text-white/85 hover:aurora-nav-pill-hover hover:text-white",
                         )}
                       >
-                        <span
-                          aria-hidden="true"
+                        <item.icon
                           className={cn(
-                            "grid size-5 shrink-0 place-items-center rounded-md",
+                            "size-[17px] shrink-0 transition-colors duration-200",
                             isActive
                               ? "text-slate-900"
-                              : "bg-white/[0.06] ring-1 ring-white/10",
+                              : "text-white/75 group-hover/item:text-white",
                           )}
-                        >
-                          {isActive ? (
-                            <item.icon className="size-4" />
-                          ) : (
-                            <span
-                              className={cn("size-2 rounded-full", accentDot)}
-                            />
-                          )}
-                        </span>
+                          aria-hidden="true"
+                        />
                         <span className="min-w-0 flex-1 truncate">
                           {item.title}
                         </span>
@@ -265,17 +244,7 @@ export function SidebarNav({
                             label={dot.label}
                             tone={dot.tone}
                           />
-                        ) : (
-                          <item.icon
-                            className={cn(
-                              "size-3.5 shrink-0 transition-opacity",
-                              isActive
-                                ? "hidden"
-                                : "text-white/35 opacity-70 group-hover/item:opacity-100",
-                            )}
-                            aria-hidden="true"
-                          />
-                        )}
+                        ) : null}
                       </Link>
                     </li>
                   );

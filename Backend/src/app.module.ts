@@ -10,6 +10,7 @@ import { BotsModule } from "./bots/bots.module";
 import { BusinessModule } from "./business/business.module";
 import { CampaignsModule } from "./campaigns/campaigns.module";
 import { validateEnv } from "./config/env";
+import { ContactsModule } from "./contacts/contacts.module";
 import { CrmModule } from "./crm/crm.module";
 import { HealthModule } from "./health/health.module";
 import { InboxModule } from "./inbox/inbox.module";
@@ -48,6 +49,7 @@ import { WhatsAppModule } from "./whatsapp/whatsapp.module";
     CrmModule,
     InboxModule,
     CampaignsModule,
+    ContactsModule,
     TemplatesModule,
     AnalyticsModule,
     HealthModule,

@@ -94,35 +94,35 @@ function WorkspaceChrome({
     isNavItemActive(item.href, pathname),
   );
   const activeLabel = activeNavItem?.title ?? "Workspace";
+  const isOverview = pathname === "/workspace";
 
   return (
     <div
       data-embed-root
       className={cn(
-        "relative isolate min-h-dvh bg-background transition-[grid-template-columns] duration-300 ease-out",
+        "relative isolate min-h-dvh bg-white transition-[grid-template-columns] duration-300 ease-out",
         collapsed
-          ? "lg:grid lg:grid-cols-[5.5rem_minmax(0,1fr)]"
-          : "lg:grid lg:grid-cols-[20.5rem_minmax(0,1fr)]",
+          ? "lg:grid lg:grid-cols-[4.75rem_minmax(0,1fr)]"
+          : "lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)]",
       )}
     >
-      {/* Ambient wash behind the workspace. */}
+      {/* Subtle bright ambient wash behind the white-transparent canvas */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
       >
-        <div className="absolute -left-40 -top-48 size-[38rem] rounded-full bg-brand/10 blur-3xl" />
-        <div className="absolute -bottom-56 left-24 size-[34rem] rounded-full bg-white/80 blur-3xl" />
-        <div className="absolute top-1/3 -right-32 size-[34rem] rounded-full bg-brand-soft/70 blur-3xl" />
+        <div className="absolute -top-40 right-1/4 size-[36rem] rounded-full bg-sky-100/60 blur-3xl" />
+        <div className="absolute -bottom-48 right-10 size-[32rem] rounded-full bg-indigo-50/70 blur-3xl" />
       </div>
 
       <Suspense fallback={null}>
         <EmbedBridge />
       </Suspense>
 
-      {/* Desktop Aurora Sidebar */}
+      {/* Desktop Aurora Sidebar — flush edge-to-edge on left, top, bottom; white curved rail fuses into main white canvas */}
       <aside
         data-embed-chrome
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:p-2.5"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:p-0"
       >
         <AuroraSidebarSurface
           user={user}
@@ -130,20 +130,29 @@ function WorkspaceChrome({
           crmLinked={crmLinked}
           activeLabel={activeLabel}
           collapsed={collapsed}
+          flush
           onToggleCollapse={() => setCollapsed((c) => !c)}
           onOpenSearch={() => setPaletteOpen(true)}
         />
       </aside>
 
-      <div className="flex min-w-0 flex-col">
+      <div className="flex min-w-0 flex-col bg-white/80 backdrop-blur-xl">
         <div data-embed-chrome>
           <WorkspaceTopBar
             user={user}
+            tone="white-glass"
             onOpenNav={() => setNavOpen(true)}
             onOpenSearch={() => setPaletteOpen(true)}
           />
         </div>
-        <main className="mx-auto w-full max-w-[104rem] flex-1 px-4 py-6 text-[15px] sm:px-6 lg:px-8 lg:py-8">
+        <main
+          className={cn(
+            "w-full flex-1 text-[15px]",
+            isOverview
+              ? "p-3 sm:p-4 lg:p-5"
+              : "mx-auto max-w-[104rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
+          )}
+        >
           {!settled ? (
             <PageSkeleton />
           ) : hidden && routeModule !== null ? (
@@ -196,6 +205,7 @@ function AuroraSidebarSurface({
   crmLinked,
   activeLabel,
   collapsed,
+  flush = false,
   onToggleCollapse,
   onOpenSearch,
   onNavigate,
@@ -205,6 +215,7 @@ function AuroraSidebarSurface({
   crmLinked: boolean;
   activeLabel: string;
   collapsed: boolean;
+  flush?: boolean;
   onToggleCollapse?: () => void;
   onOpenSearch: () => void;
   onNavigate?: () => void;
@@ -213,7 +224,12 @@ function AuroraSidebarSurface({
 
   if (collapsed) {
     return (
-      <div className="aurora-sidebar-shell flex h-full w-full flex-col items-center overflow-hidden rounded-[1.85rem] border border-white/15 py-3 text-white">
+      <div
+        className={cn(
+          "aurora-sidebar-shell flex h-full w-full flex-col items-center overflow-hidden border-r border-white/12 py-3 text-white",
+          flush ? "rounded-none" : "rounded-[1.85rem] border",
+        )}
+      >
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -255,7 +271,14 @@ function AuroraSidebarSurface({
   }
 
   return (
-    <div className="aurora-sidebar-shell flex h-full w-full overflow-hidden rounded-[2rem] border border-white/15 p-2 text-white">
+    <div
+      className={cn(
+        "aurora-sidebar-shell flex h-full w-full overflow-hidden text-white",
+        flush
+          ? "rounded-none py-0 pl-2 pr-0"
+          : "rounded-[2rem] border border-white/15 p-2",
+      )}
+    >
       {/* Left dark-glass navigation column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: Brand + Collapse toggle */}
@@ -367,6 +390,7 @@ function AuroraSidebarSurface({
       {/* Connected White Vertical Rail (Spine) */}
       <WhiteActionRail
         activeLabel={activeLabel}
+        flush={flush}
         onOpenSearch={onOpenSearch}
         onNavigate={onNavigate}
       />
@@ -376,17 +400,26 @@ function AuroraSidebarSurface({
 
 function WhiteActionRail({
   activeLabel,
+  flush = false,
   onOpenSearch,
   onNavigate,
 }: {
   activeLabel: string;
+  flush?: boolean;
   onOpenSearch: () => void;
   onNavigate?: () => void;
 }) {
   const whatsapp = useWhatsAppStatus();
 
   return (
-    <div className="flex w-[48px] shrink-0 flex-col items-center justify-between rounded-[1.45rem] bg-white py-2 shadow-[inset_1px_0_0_rgba(255,255,255,0.9)]">
+    <div
+      className={cn(
+        "flex w-[50px] shrink-0 flex-col items-center justify-between bg-white py-3",
+        flush
+          ? "rounded-l-[1.75rem] rounded-r-none border-r border-slate-200/75"
+          : "rounded-[1.45rem] shadow-[inset_1px_0_0_rgba(255,255,255,0.9)]",
+      )}
+    >
       {/* Top quick-action icon buttons */}
       <div className="flex flex-col items-center gap-2.5">
         <Link

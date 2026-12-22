@@ -1,5 +1,6 @@
 /**
- * Pure helpers for the CRM contacts module.
+ * Pure helpers shared by the workspace contacts screen and the AOTMS CRM
+ * contacts module.
  *
  * Kept free of React and browser globals so `frontend/tests/contacts-logic.test.mjs`
  * can exercise them directly with `node --test`.
@@ -70,6 +71,44 @@ export function validatePhone(digits: string): string {
   return '';
 }
 
+/**
+ * Full `wa_id` digits for the API: a 10-digit Indian mobile gains +91; longer
+ * numbers are already international. Leading `00` (international prefix) and
+ * `0` (trunk prefix) are dropped the same way the server's `normaliseWaId`
+ * drops them, so a number typed with a trunk 0 still resolves to the same
+ * contact.
+ */
+export function toWaId(raw: string): string {
+  let digits = String(raw ?? '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0')) digits = digits.replace(/^0+/, '');
+  return digits.length === 10 ? `91${digits}` : digits;
+}
+
+/** Editable phone field value: an Indian +91 number drops back to its 10 digits. */
+export function fromWaId(waId: string): string {
+  const digits = String(waId ?? '').replace(/\D/g, '');
+  return /^91\d{10}$/.test(digits) ? digits.slice(2) : digits;
+}
+
+/** Formats a stored `wa_id` for display: `+91 98765 43210`, or `+<digits>`. */
+export function formatPhone(waId: string): string {
+  const digits = String(waId ?? '').replace(/\D/g, '');
+  const indian = /^91(\d{5})(\d{5})$/.exec(digits);
+  return indian ? `+91 ${indian[1]} ${indian[2]}` : `+${digits}`;
+}
+
+/** A form field accepts a 10-digit Indian mobile or a full international number in digits. */
+export function validatePhoneField(raw: string): string {
+  let digits = String(raw ?? '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0')) digits = digits.replace(/^0+/, '');
+  if (!digits) return 'Mobile number is required (10 digits).';
+  if (digits.length === 10) return validatePhone(digits);
+  if (digits.length >= 11 && digits.length <= 15) return '';
+  return 'Enter a 10-digit Indian mobile number or a full international number with country code.';
+}
+
 const EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 /** Returns an error message, or '' when the email address is valid. */
@@ -135,6 +174,11 @@ export function parseContactRows(rawRows: string[][]): ParsedContactRow[] {
     });
   }
   return parsed;
+}
+
+/** Parsed preview rows as the workspace import API reads them: 10-digit numbers gain +91. */
+export function toImportRows(rows: ParsedContactRow[]): ParsedContactRow[] {
+  return rows.map((row) => ({ ...row, phone: toWaId(row.phone) }));
 }
 
 /** Case-insensitive search across name, phone, email and identity. */
