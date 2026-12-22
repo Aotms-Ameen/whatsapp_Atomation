@@ -35,11 +35,11 @@ import { cn } from "@/lib/utils";
 import { money } from "./spend-card";
 
 const DONUT_COLORS = [
-  "#2563eb", // Cobalt
-  "#fb923c", // Light Orange (10% accent)
-  "#10b981", // Emerald
-  "#8b5cf6", // Violet
-  "#06b6d4", // Cyan
+  "#3b69c7", // Brand Light Blue
+  "#fb923c", // Soft Light Orange (10%)
+  "#94a3b8", // Cool Slate
+  "#60a5fa", // Sky Blue
+  "#cbd5e1", // Light Slate
 ] as const;
 
 export function OverviewAnalyticsSections({
@@ -155,7 +155,6 @@ function AutomationFlowchartCard({
       metric: `${fmt(inbound)} inbound`,
       href: "/workspace/inbox",
       icon: Inbox,
-      accent: "bg-blue-50 text-blue-700 ring-blue-200/80",
     },
     {
       step: "02",
@@ -163,7 +162,6 @@ function AutomationFlowchartCard({
       metric: whatsapp.state === "live" ? "Auto active" : "Ready",
       href: "/workspace/chatbot",
       icon: Bot,
-      accent: "bg-indigo-50 text-indigo-700 ring-indigo-200/80",
     },
     {
       step: "03",
@@ -171,7 +169,6 @@ function AutomationFlowchartCard({
       metric: `${templatesCount} ready`,
       href: "/workspace/templates",
       icon: FileText,
-      accent: "bg-orange-50/90 text-orange-500 ring-orange-200/70",
     },
     {
       step: "04",
@@ -179,7 +176,6 @@ function AutomationFlowchartCard({
       metric: `${tasksCount} active`,
       href: "/workspace/crm",
       icon: Target,
-      accent: "bg-pink-50 text-pink-700 ring-pink-200/80",
     },
     {
       step: "05",
@@ -187,7 +183,6 @@ function AutomationFlowchartCard({
       metric: deliveryRate,
       href: "/workspace/analytics",
       icon: CheckCircle2,
-      accent: "bg-emerald-50 text-emerald-700 ring-emerald-200/80",
     },
   ];
 
@@ -202,8 +197,8 @@ function AutomationFlowchartCard({
             Click any stage to jump straight into that module
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50/90 px-3 py-1 text-[11px] font-semibold text-orange-500 ring-1 ring-orange-200/70">
-          <Sparkles className="size-3" />
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100/90 px-3 py-1 text-[11px] font-semibold text-slate-600">
+          <Sparkles className="size-3 text-[#3b69c7]" />
           End-to-End Flow
         </span>
       </div>
@@ -215,18 +210,13 @@ function AutomationFlowchartCard({
             <div key={node.step} className="relative flex items-center">
               <Link
                 href={node.href}
-                className="dash-glass-btn group flex w-full flex-col gap-2.5 rounded-2xl p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
+                className="dash-glass-btn group flex w-full flex-col gap-2.5 rounded-2xl p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-300/70 hover:bg-white active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
-                  <span
-                    className={cn(
-                      "grid size-9 place-items-center rounded-xl ring-1",
-                      node.accent,
-                    )}
-                  >
+                  <span className="grid size-9 place-items-center rounded-xl bg-slate-100/90 text-slate-700 transition-colors group-hover:bg-blue-50 group-hover:text-[#3b69c7]">
                     <Icon className="size-4" />
                   </span>
-                  <span className="text-[10.5px] font-bold tracking-wider text-slate-400">
+                  <span className="text-[10.5px] font-semibold tracking-wider text-slate-400">
                     STEP {node.step}
                   </span>
                 </div>
@@ -279,21 +269,21 @@ function MessageFunnelCard({
       label: "Sent",
       value: sent,
       pct: sent > 0 ? 100 : 0,
-      color: "from-[#1e3a8a] to-[#2563eb]",
+      color: "from-[#3b69c7] to-[#4a7cde]",
       icon: Send,
     },
     {
       label: "Delivered",
       value: delivered,
       pct: sent > 0 ? Math.round((delivered / base) * 100) : 0,
-      color: "from-[#2563eb] to-[#38bdf8]",
+      color: "from-[#4a7cde] to-[#60a5fa]",
       icon: CheckCircle2,
     },
     {
       label: "Read",
       value: read,
       pct: sent > 0 ? Math.round((read / base) * 100) : 0,
-      color: "from-[#059669] to-[#34d399]",
+      color: "from-[#64748b] to-[#94a3b8]",
       icon: Inbox,
     },
     {
@@ -453,17 +443,17 @@ function HourlyFlowChartCard({
         </div>
         <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1">
-            <span className="size-2 rounded-full bg-[#2563eb]" />
+            <span className="size-2 rounded-full bg-[#3b69c7]" />
             Out ({fmt(totalOut)})
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="size-2 rounded-full bg-[#10b981]" />
+            <span className="size-2 rounded-full bg-[#fb923c]" />
             In ({fmt(totalIn)})
           </span>
         </div>
       </div>
 
-      <div className="relative flex h-40 items-end gap-1.5 rounded-2xl border border-slate-100 bg-slate-50/50 px-3 pb-2 pt-5">
+      <div className="relative flex h-40 items-end gap-1.5 rounded-2xl border border-slate-200/70 bg-slate-50/50 px-3 pb-2 pt-5">
         {!hasHourlyTraffic ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
@@ -493,7 +483,7 @@ function HourlyFlowChartCard({
                   className={cn(
                     "w-2 rounded-t-full transition",
                     hasHourlyTraffic
-                      ? "bg-[#2563eb]/85 group-hover:bg-[#1d4ed8]"
+                      ? "bg-[#3b69c7]/90 group-hover:bg-[#3b69c7]"
                       : "bg-slate-200/80",
                   )}
                 />
@@ -502,7 +492,7 @@ function HourlyFlowChartCard({
                   className={cn(
                     "w-2 rounded-t-full transition",
                     hasHourlyTraffic
-                      ? "bg-[#10b981]/85 group-hover:bg-[#059669]"
+                      ? "bg-[#fb923c]/90 group-hover:bg-[#fb923c]"
                       : "bg-slate-200/50",
                   )}
                 />
@@ -587,7 +577,7 @@ function DailyTrendChartCard({
       </div>
 
       {points.length < 2 ? (
-        <div className="grid h-44 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-[12.5px] text-slate-500">
+        <div className="grid h-44 place-items-center rounded-2xl border border-slate-200/70 bg-slate-50/50 text-[12.5px] text-slate-500">
           <div className="flex items-center gap-2">
             <BarChart3 className="size-4 text-slate-400" />
             Trend curve appears once Meta reports 2+ days of traffic
@@ -686,20 +676,24 @@ function SpendDonutCard({
   return (
     <div className="dash-glass-card flex h-full flex-col justify-between rounded-[1.5rem] p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] font-semibold text-slate-900">
-            Meta Spend Breakdown (₹)
-          </h3>
-          <p className="text-[12px] text-slate-500">
-            By WhatsApp pricing category ({currency})
-          </p>
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8 place-items-center rounded-xl bg-slate-100/90 text-slate-700">
+            <Wallet className="size-4" />
+          </span>
+          <div>
+            <h3 className="text-[15px] font-semibold text-slate-900">
+              Meta Spend Breakdown (₹)
+            </h3>
+            <p className="text-[12px] text-slate-500">
+              By WhatsApp pricing category ({currency})
+            </p>
+          </div>
         </div>
-        <Wallet className="size-4 text-slate-400" />
       </div>
 
       {segments.length === 0 ? (
-        <div className="flex h-44 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-center">
-          <p className="text-[20px] font-bold text-slate-900 tabular-nums">
+        <div className="flex h-44 flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200/70 bg-slate-50/50 text-center">
+          <p className="text-[22px] font-bold text-slate-900 tabular-nums">
             {money(0, currency)}
           </p>
           <p className="text-[12px] text-slate-500">
@@ -918,13 +912,13 @@ function TopTemplatesCard({
           </table>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200/70 bg-slate-50/50 py-8 text-center">
           <p className="text-[12.5px] font-medium text-slate-600">
             No templates synced yet.
           </p>
           <Link
             href="/workspace/templates"
-            className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-slate-800 hover:text-blue-700"
+            className="dash-glass-btn inline-flex h-8.5 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:text-[#3b69c7]"
           >
             <FileText className="size-3.5" />
             Create or Sync Templates
@@ -1064,13 +1058,13 @@ function UrgentFollowUpsCard({
           ))}
         </ul>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-2xl border border-slate-200/70 bg-slate-50/50 py-8 text-center">
           <p className="text-[12.5px] font-medium text-slate-600">
             No pending follow-ups right now.
           </p>
           <Link
             href="/workspace/inbox"
-            className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-slate-800 hover:text-blue-700"
+            className="dash-glass-btn inline-flex h-8.5 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:text-[#3b69c7]"
           >
             <Inbox className="size-3.5" />
             Open WhatsApp Inbox

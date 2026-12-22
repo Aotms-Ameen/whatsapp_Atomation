@@ -522,21 +522,26 @@ export function AutomationTimelineOverview({
         </div>
       </section>
 
-      {/* ================= 3. CLEAN ASYMMETRIC BENTO GRID (PURE WHITE MINIMAL GLASS) ================= */}
+      {/* ================= 3. MINIMAL WHITE + LIGHT-BLUE + 10% LIGHT-ORANGE BENTO GRID ================= */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left (8 cols): Primary Delivery & Replies Performance Graph */}
-        <div className="dash-glass-card flex flex-col justify-between rounded-[1.5rem] p-5 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-            <div>
-              <h3 className="text-[16px] font-semibold text-slate-900">
-                Delivery &amp; Traffic Curve
-              </h3>
-              <p className="text-[12px] text-slate-500">
-                Real-time Meta Cloud API sent vs delivered messages
-              </p>
+        <div className="dash-glass-card flex flex-col gap-4 rounded-[1.5rem] p-5 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-50/80 text-[#3b69c7]">
+                <BarChart3 className="size-4.5" />
+              </span>
+              <div>
+                <h3 className="text-[16px] font-semibold text-slate-900">
+                  Delivery &amp; Traffic Curve
+                </h3>
+                <p className="text-[12px] text-slate-500">
+                  Real-time Meta Cloud API sent vs delivered messages
+                </p>
+              </div>
             </div>
 
-            {/* Clean Segmented Period Switcher */}
+            {/* Minimal Segmented Period Switcher */}
             <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-50/90 p-1 text-[11.5px] font-medium">
               {(
                 [
@@ -552,8 +557,8 @@ export function AutomationTimelineOverview({
                   className={cn(
                     "rounded-full px-3 py-1 transition",
                     periodTab === tab.key
-                      ? "bg-white font-semibold text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800",
+                      ? "bg-[#3b69c7] font-semibold text-white shadow-xs"
+                      : "text-slate-500 hover:text-slate-900",
                   )}
                 >
                   {tab.label}
@@ -562,18 +567,20 @@ export function AutomationTimelineOverview({
             </div>
           </div>
 
-          {loading && !overview ? (
-            <div className="h-52 w-full animate-pulse rounded-2xl bg-slate-100" />
-          ) : (
-            <PrimaryGlassCurve
-              points={activeSeries}
-              onRefresh={handleRefresh}
-              refreshing={refreshing}
-            />
-          )}
+          <div className="flex flex-1 flex-col justify-center">
+            {loading && !overview ? (
+              <div className="h-56 w-full animate-pulse rounded-2xl bg-slate-100" />
+            ) : (
+              <PrimaryGlassCurve
+                points={activeSeries}
+                onRefresh={handleRefresh}
+                refreshing={refreshing}
+              />
+            )}
+          </div>
         </div>
 
-        {/* Right (4 cols): Live System Health, Webhook Pulse & Module Snapshot */}
+        {/* Right (4 cols): Minimal Live Health & Module Snapshot */}
         <div className="flex flex-col gap-4 lg:col-span-4">
           {/* Webhook Pulse Card */}
           <Link
@@ -581,7 +588,10 @@ export function AutomationTimelineOverview({
             className="dash-glass-card group block rounded-[1.5rem] p-5 transition hover:-translate-y-0.5 hover:border-slate-300"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-8 place-items-center rounded-xl bg-slate-100/90 text-slate-700">
+                  <PlugZap className="size-4" />
+                </span>
                 <p className="text-[14.5px] font-semibold text-slate-900">
                   Webhook Pulse
                 </p>
@@ -589,17 +599,17 @@ export function AutomationTimelineOverview({
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
                     whatsapp.state === "live"
-                      ? "bg-emerald-50 text-emerald-700"
+                      ? "bg-blue-50 text-[#3b69c7]"
                       : "bg-slate-100 text-slate-500",
                   )}
                 >
                   {whatsapp.state === "live" ? "Live" : "Idle"}
                 </span>
               </div>
-              <PlugZap className="size-4 text-slate-400 transition group-hover:text-orange-400" />
+              <ArrowUpRight className="size-4 text-slate-400 transition group-hover:text-slate-900" />
             </div>
 
-            <div className="mt-3 h-12 w-full">
+            <div className="mt-3 h-12 w-full rounded-xl bg-slate-50/70 px-2 py-1">
               <WebhookPulseSvg live={whatsapp.state === "live"} />
             </div>
             <p className="mt-2 text-[11.5px] text-slate-500">
@@ -616,8 +626,10 @@ export function AutomationTimelineOverview({
               className="dash-glass-card group flex flex-col justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
             >
               <div className="flex items-center justify-between">
-                <FileText className="size-4 text-slate-500 group-hover:text-slate-900" />
-                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-600" />
+                <span className="grid size-8 place-items-center rounded-xl bg-slate-100/90 text-slate-700">
+                  <FileText className="size-4" />
+                </span>
+                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-700" />
               </div>
               <div className="mt-3">
                 <p className="text-[22px] font-bold text-slate-900 tabular-nums">
@@ -634,8 +646,10 @@ export function AutomationTimelineOverview({
               className="dash-glass-card group flex flex-col justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
             >
               <div className="flex items-center justify-between">
-                <Target className="size-4 text-slate-500 group-hover:text-slate-900" />
-                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-600" />
+                <span className="grid size-8 place-items-center rounded-xl bg-slate-100/90 text-slate-700">
+                  <Target className="size-4" />
+                </span>
+                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-700" />
               </div>
               <div className="mt-3">
                 <p className="text-[22px] font-bold text-slate-900 tabular-nums">
@@ -647,19 +661,20 @@ export function AutomationTimelineOverview({
               </div>
             </Link>
 
+            {/* Light-Blue Feature Tile matching Left Navbar */}
             <Link
               href="/workspace/whatsapp"
-              className="dash-glass-card group col-span-2 flex items-center justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
+              className="group col-span-2 flex items-center justify-between rounded-2xl bg-linear-to-r from-[#4a7cde] to-[#3662c2] p-4 text-white shadow-[0_8px_20px_-12px_rgba(59,105,199,0.5)] transition hover:-translate-y-0.5 hover:brightness-105"
             >
               <div>
-                <p className="text-[13px] font-semibold text-slate-900">
+                <p className="text-[13.5px] font-semibold text-white">
                   Setup Checklist
                 </p>
-                <p className="text-[11.5px] text-slate-500">
+                <p className="text-[11.5px] text-blue-100/85">
                   {onboarding.done} of {onboarding.total} steps completed
                 </p>
               </div>
-              <span className="rounded-full bg-slate-900 px-3 py-1 text-[11.5px] font-semibold text-white tabular-nums">
+              <span className="rounded-full bg-[#fdba74] px-3 py-1 text-[11.5px] font-bold text-slate-950 tabular-nums">
                 {Math.round(
                   (onboarding.done / Math.max(1, onboarding.total)) * 100,
                 )}
@@ -694,12 +709,12 @@ export function AutomationTimelineOverview({
         {loading && !overview ? (
           <div className="h-12 w-full animate-pulse rounded-full bg-slate-100" />
         ) : (
-          <div className="dash-glass-card flex flex-wrap items-center justify-between gap-2 rounded-full p-1.5">
+          <div className="dash-glass-card flex flex-wrap items-center justify-between gap-2 rounded-full border-blue-200/70 p-1.5">
             <div className="flex items-center gap-2.5 pl-1">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-white">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#3b69c7] text-white shadow-xs">
                 <Calendar className="size-3.5" aria-hidden="true" />
               </span>
-              <span className="text-[11.5px] font-semibold text-slate-600">
+              <span className="text-[11.5px] font-semibold text-slate-700">
                 {logYear} Activity
               </span>
             </div>
@@ -735,9 +750,9 @@ export function AutomationTimelineOverview({
 
             <Link
               href="/workspace/ai"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-900 px-3.5 text-[11.5px] font-semibold text-white transition hover:bg-slate-800"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#3b69c7] px-3.5 text-[11.5px] font-semibold text-white shadow-xs transition hover:bg-[#2f5ab5]"
             >
-              <Sparkles className="size-3.5 text-orange-300" />
+              <Sparkles className="size-3.5 text-[#fdba74]" />
               AI Assistant
             </Link>
           </div>
@@ -821,12 +836,12 @@ function PrimaryGlassCurve({
 
   if (!hasData) {
     return (
-      <div className="flex h-52 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 text-center">
-        <div className="grid size-10 place-items-center rounded-2xl bg-white text-slate-400 shadow-xs ring-1 ring-slate-200/80">
+      <div className="flex h-60 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/50 px-6 text-center">
+        <div className="grid size-11 place-items-center rounded-2xl bg-white text-[#3b69c7] shadow-2xs ring-1 ring-slate-200/80">
           <BarChart3 className="size-5" />
         </div>
         <div>
-          <p className="text-[13.5px] font-semibold text-slate-800">
+          <p className="text-[13.5px] font-semibold text-slate-900">
             No Meta traffic recorded in this window yet
           </p>
           <p className="mt-0.5 text-[12px] text-slate-500">
@@ -837,7 +852,7 @@ function PrimaryGlassCurve({
           type="button"
           onClick={onRefresh}
           disabled={refreshing}
-          className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium text-slate-700 hover:text-slate-950"
+          className="dash-glass-btn inline-flex h-8.5 items-center gap-1.5 rounded-full px-4 text-[12px] font-medium text-slate-700 hover:text-slate-950"
         >
           <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
           Check again
