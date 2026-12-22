@@ -106,6 +106,19 @@ export function LoginForm({
     ? `/signup?next=${encodeURIComponent(next)}`
     : "/signup";
 
+  const [keep, setKeep] = React.useState(false);
+  const [agreed, setAgreed] = React.useState(false);
+  function prepareLogin() {
+    if (!agreed) {
+      setError("Please agree to the Terms & Conditions to continue.");
+      return false;
+    }
+    document.cookie = "aotms_session_mode=" + (keep ? "remember" : "browser") +
+      "; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "") +
+      (keep ? "; Max-Age=31536000" : "");
+    return true;
+  }
+
   function reset() {
     setError(null);
     setNotice(null);
@@ -141,6 +154,7 @@ export function LoginForm({
    */
   async function signInWithPassword(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!prepareLogin()) return;
     reset();
     setPending("password");
 
@@ -203,6 +217,7 @@ export function LoginForm({
 
   async function requestCode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!prepareLogin()) return;
     reset();
     setPending("code");
 
@@ -231,6 +246,7 @@ export function LoginForm({
 
   async function verifyCode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!prepareLogin()) return;
     reset();
     setPending("verify");
 
@@ -250,6 +266,7 @@ export function LoginForm({
   }
 
   async function continueWithGoogle() {
+    if (!prepareLogin()) return;
     reset();
     setPending("google");
 
@@ -442,6 +459,12 @@ export function LoginForm({
           </span>
         </div>
 
+        <div className="wa-options">
+          <label><input type="checkbox" checked={keep} disabled={busy} onChange={e=>setKeep(e.target.checked)} />Keep me signed in</label>
+          <label><input type="checkbox" checked={agreed} disabled={busy} onChange={e=>setAgreed(e.target.checked)} />
+            <span>I agree to the <a href="/legal/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a></span>
+          </label>
+        </div>
         <FormMessages error={error} notice={notice} />
 
         <button
@@ -465,7 +488,7 @@ export function LoginForm({
         <div className="flex items-center">
           <span className="h-px flex-1 bg-border" />
           <span className="mx-3 text-[11px] tracking-wide text-muted-foreground">
-            OR CONTINUE WITH
+            OR
           </span>
           <span className="h-px flex-1 bg-border" />
         </div>
@@ -482,7 +505,7 @@ export function LoginForm({
           ) : (
             <GoogleIcon />
           )}
-          Google
+          Continue with Google
         </button>
       </form>
 
@@ -495,10 +518,7 @@ export function LoginForm({
           Create an account
         </Link>
       </p>
-      <p className="mt-4 border-t border-border pt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
-        Passwords need 8 or more characters with upper and lower case, a number
-        and a symbol.
-      </p>
+
     </div>
   );
 }

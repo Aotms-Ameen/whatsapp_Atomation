@@ -21,7 +21,9 @@ export async function createClient() {
       setAll(cookiesToSet) {
         try {
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+            const temporary = cookieStore.get("aotms_session_mode")?.value === "browser";
+            cookieStore.set(name, value, temporary && value && options.maxAge !== 0
+              ? { ...options, maxAge: undefined, expires: undefined } : options);
           }
         } catch {
           // Called from a Server Component; proxy.ts owns the refresh.
