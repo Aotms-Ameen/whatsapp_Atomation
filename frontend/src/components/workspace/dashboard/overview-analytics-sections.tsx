@@ -12,6 +12,7 @@ import {
   Clock,
   FileText,
   Inbox,
+  MessageSquare,
   MousePointerClick,
   Send,
   Sparkles,
@@ -26,8 +27,9 @@ import type {
   AnalyticsPricing,
   AnalyticsReport,
 } from "@/features/analytics/api";
-import type { FollowUpTask } from "@/features/crm/api";
+import type { FollowUpTask, Lead } from "@/features/crm/api";
 import { shortDate } from "@/features/crm/format";
+import type { TemplateFacts } from "@/features/templates/api";
 import type { ConnectionStatus } from "@/lib/api/whatsapp-status";
 import { cn } from "@/lib/utils";
 import { money } from "./spend-card";
@@ -44,40 +46,56 @@ export function OverviewAnalyticsSections({
   overview,
   report,
   tasks,
+  leads = [],
+  workspaceTemplates = [],
   whatsapp,
   loading = false,
-  syncing,
-  onSync,
 }: {
   overview: AnalyticsOverview | null;
   report: AnalyticsReport | null;
   tasks: FollowUpTask[];
+  leads?: Lead[];
+  workspaceTemplates?: TemplateFacts[];
   whatsapp: ConnectionStatus;
   loading?: boolean;
   syncing: boolean;
   onSync: () => void;
 }) {
-  if (loading && !overview && !report) {
+  if (loading && !overview && !report && workspaceTemplates.length === 0) {
     return <AnalyticsSectionsSkeleton />;
   }
+
+  const currency = overview?.currency ?? report?.currency ?? "INR";
 
   return (
     <div className="space-y-5">
       {/* 1. Interactive Visual WhatsApp Automation Flowchart */}
       <AutomationFlowchartCard
         overview={overview}
-        report={report}
-        tasksCount={tasks.length}
+        templatesCount={
+          workspaceTemplates.length ||
+          report?.totals?.templates ||
+          report?.templates.length ||
+          0
+        }
+        tasksCount={tasks.length || leads.length}
         whatsapp={whatsapp}
       />
 
-      {/* 3. Conversion Funnel + 24-Hour Inbound vs Outbound */}
+      {/* 2. Message Conversion Funnel + 24-Hour Inbound vs Outbound */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <MessageFunnelCard overview={overview} report={report} />
-        <HourlyFlowChartCard hours={overview?.hourly ?? []} />
+        <MessageFunnelCard
+          overview={overview}
+          report={report}
+          currency={currency}
+        />
+        <HourlyFlowChartCard
+          hours={overview?.hourly ?? []}
+          totals={overview?.totals ?? null}
+        />
       </div>
 
-      {/* 4. Daily Trend Line Graph + Meta Spend Donut */}
+      {/* 3. Daily Trend Line Graph + Meta Spend Donut (₹ INR) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <DailyTrendChartCard
@@ -88,21 +106,22 @@ export function OverviewAnalyticsSections({
         <div className="lg:col-span-5">
           <SpendDonutCard
             pricing={overview?.pricing ?? []}
-            currency={overview?.currency ?? report?.currency ?? "USD"}
+            currency={currency}
           />
         </div>
       </div>
 
-      {/* 5. Top Performing Templates + Urgent Follow-Ups */}
+      {/* 4. Top Performing Templates + Urgent Follow-Ups & Queue */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <div className="lg:col-span-7">
           <TopTemplatesCard
             templates={report?.templates ?? []}
-            currency={report?.currency ?? overview?.currency ?? "USD"}
+            workspaceTemplates={workspaceTemplates}
+            currency={currency}
           />
         </div>
         <div className="lg:col-span-5">
-          <UrgentFollowUpsCard tasks={tasks} />
+          <UrgentFollowUpsCard tasks={tasks} leads={leads} />
         </div>
       </div>
     </div>
@@ -112,17 +131,16 @@ export function OverviewAnalyticsSections({
 /** 5-Stage Connected Visual WhatsApp Automation Pipeline Flowchart */
 function AutomationFlowchartCard({
   overview,
-  report,
+  templatesCount,
   tasksCount,
   whatsapp,
 }: {
   overview: AnalyticsOverview | null;
-  report: AnalyticsReport | null;
+  templatesCount: number;
   tasksCount: number;
   whatsapp: ConnectionStatus;
 }) {
   const inbound = overview?.totals?.inbound ?? 0;
-  const templatesCount = report?.totals?.templates ?? report?.templates.length ?? 0;
   const deliveryRate =
     overview?.totals?.deliveryRate != null
       ? `${Math.round(overview.totals.deliveryRate * 100)}%`
@@ -137,7 +155,7 @@ function AutomationFlowchartCard({
       metric: `${fmt(inbound)} inbound`,
       href: "/workspace/inbox",
       icon: Inbox,
-      accent: "bg-blue-50 text-blue-700 ring-blue-200",
+      accent: "bg-blue-50 text-blue-700 ring-blue-200/80",
     },
     {
       step: "02",
@@ -145,12 +163,12 @@ function AutomationFlowchartCard({
       metric: whatsapp.state === "live" ? "Auto active" : "Ready",
       href: "/workspace/chatbot",
       icon: Bot,
-      accent: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+      accent: "bg-indigo-50 text-indigo-700 ring-indigo-200/80",
     },
     {
       step: "03",
       title: "Meta Templates",
-      metric: `${templatesCount} active`,
+      metric: `${templatesCount} ready`,
       href: "/workspace/templates",
       icon: FileText,
       accent: "bg-orange-50/90 text-orange-500 ring-orange-200/70",
@@ -158,10 +176,10 @@ function AutomationFlowchartCard({
     {
       step: "04",
       title: "CRM Follow-up",
-      metric: `${tasksCount} open`,
+      metric: `${tasksCount} active`,
       href: "/workspace/crm",
       icon: Target,
-      accent: "bg-pink-50 text-pink-700 ring-pink-200",
+      accent: "bg-pink-50 text-pink-700 ring-pink-200/80",
     },
     {
       step: "05",
@@ -169,7 +187,7 @@ function AutomationFlowchartCard({
       metric: deliveryRate,
       href: "/workspace/analytics",
       icon: CheckCircle2,
-      accent: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+      accent: "bg-emerald-50 text-emerald-700 ring-emerald-200/80",
     },
   ];
 
@@ -190,14 +208,14 @@ function AutomationFlowchartCard({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         {nodes.map((node, index) => {
           const Icon = node.icon;
           return (
             <div key={node.step} className="relative flex items-center">
               <Link
                 href={node.href}
-                className="dash-glass-btn group flex w-full flex-col gap-2.5 rounded-2xl p-3.5 transition-all duration-200 hover:-translate-y-1 hover:bg-white/95 active:scale-[0.98]"
+                className="dash-glass-btn group flex w-full flex-col gap-2.5 rounded-2xl p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -225,7 +243,7 @@ function AutomationFlowchartCard({
               {index < nodes.length - 1 ? (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-3 z-10 hidden size-6 place-items-center rounded-full border border-slate-200 bg-white text-slate-400 shadow-2xs md:grid"
+                  className="pointer-events-none absolute -right-3 z-10 hidden size-6 place-items-center rounded-full border border-slate-200 bg-white text-slate-400 shadow-2xs lg:grid"
                 >
                   <ArrowRight className="size-3" />
                 </span>
@@ -238,19 +256,22 @@ function AutomationFlowchartCard({
   );
 }
 
-/** Conversion Funnel: Sent -> Delivered -> Read -> Clicked */
+/** Conversion Funnel: Sent -> Delivered -> Read -> Clicked with ₹ Cost per Delivery */
 function MessageFunnelCard({
   overview,
   report,
+  currency,
 }: {
   overview: AnalyticsOverview | null;
   report: AnalyticsReport | null;
+  currency: string;
 }) {
   const sent = report?.totals?.sent ?? overview?.totals?.sent ?? 0;
   const delivered =
     report?.totals?.delivered ?? overview?.totals?.delivered ?? 0;
   const read = report?.totals?.read ?? 0;
   const clicked = report?.totals?.clicked ?? 0;
+  const costPerDelivered = report?.totals?.costPerDelivered ?? null;
 
   const base = Math.max(sent, 1);
   const stages = [
@@ -285,62 +306,79 @@ function MessageFunnelCard({
   ];
 
   return (
-    <div className="dash-glass-card rounded-[1.5rem] p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] font-semibold text-slate-900">
-            Message Conversion Funnel
-          </h3>
-          <p className="text-[12px] text-slate-500">
-            Sent → Delivered → Read → Clicked
-          </p>
+    <div className="dash-glass-card flex h-full flex-col justify-between rounded-[1.5rem] p-5">
+      <div>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-[15px] font-semibold text-slate-900">
+              Message Conversion Funnel
+            </h3>
+            <p className="text-[12px] text-slate-500">
+              Sent → Delivered → Read → Clicked
+            </p>
+          </div>
+          <Link
+            href="/workspace/analytics"
+            className="text-[12px] font-semibold text-blue-600 hover:underline"
+          >
+            Full report
+          </Link>
         </div>
-        <Link
-          href="/workspace/analytics"
-          className="text-[12px] font-semibold text-blue-600 hover:underline"
-        >
-          Full report
-        </Link>
+
+        <div className="space-y-3.5">
+          {stages.map((stage) => {
+            const Icon = stage.icon;
+            return (
+              <div key={stage.label} className="space-y-1.5">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 font-medium text-slate-700">
+                    <Icon className="size-3.5 text-slate-500" />
+                    {stage.label}
+                  </span>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {fmt(stage.value)}{" "}
+                    <span className="ml-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10.5px] font-medium text-slate-500">
+                      {stage.pct}%
+                    </span>
+                  </span>
+                </div>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={cn(
+                      "h-full rounded-full bg-linear-to-r transition-all duration-500",
+                      stage.color,
+                    )}
+                    style={{
+                      width: `${stage.value > 0 ? Math.max(8, Math.min(100, stage.pct)) : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="space-y-3.5">
-        {stages.map((stage) => {
-          const Icon = stage.icon;
-          return (
-            <div key={stage.label} className="space-y-1.5">
-              <div className="flex items-center justify-between text-[12.5px]">
-                <span className="inline-flex items-center gap-2 font-medium text-slate-700">
-                  <Icon className="size-3.5 text-slate-500" />
-                  {stage.label}
-                </span>
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {fmt(stage.value)}{" "}
-                  <span className="ml-1 text-[11px] font-medium text-slate-400">
-                    ({stage.pct}%)
-                  </span>
-                </span>
-              </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                <div
-                  className={cn(
-                    "h-full rounded-full bg-linear-to-r transition-all duration-500",
-                    stage.color,
-                  )}
-                  style={{
-                    width: `${stage.value > 0 ? Math.max(6, Math.min(100, stage.pct)) : 0}%`,
-                  }}
-                />
-              </div>
-            </div>
-          );
-        })}
+      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11.5px] text-slate-500">
+        <span>Cost / Delivered</span>
+        <span className="font-semibold text-slate-900 tabular-nums">
+          {costPerDelivered !== null
+            ? money(costPerDelivered, currency)
+            : "₹0.00"}
+        </span>
       </div>
     </div>
   );
 }
 
 /** 24-Hour Inbound vs Outbound Peak Traffic Bar Graph */
-function HourlyFlowChartCard({ hours }: { hours: AnalyticsHour[] }) {
+function HourlyFlowChartCard({
+  hours,
+  totals,
+}: {
+  hours: AnalyticsHour[];
+  totals: AnalyticsOverview["totals"];
+}) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const buckets = useMemo(() => {
@@ -365,21 +403,42 @@ function HourlyFlowChartCard({ hours }: { hours: AnalyticsHour[] }) {
       existing.outbound += Math.max(0, h.sent - h.inbound);
       map.set(key, existing);
     }
-    return [...map.entries()]
+
+    const sorted = [...map.entries()]
       .sort(([a], [b]) => a - b)
-      .slice(-16)
+      .slice(-12)
       .map(([, v]) => v);
+
+    if (sorted.length > 0) return sorted;
+
+    // Clean 12-slot 24h timeline baseline when hourly traffic is still zero
+    const now = new Date();
+    return Array.from({ length: 12 }, (_, i) => {
+      const dt = new Date(now.getTime() - (11 - i) * 2 * 3600_000);
+      return {
+        label: dt.toLocaleTimeString(undefined, { hour: "2-digit" }),
+        inbound: 0,
+        outbound: 0,
+      };
+    });
   }, [hours]);
 
+  const hasHourlyTraffic = buckets.some(
+    (b) => b.inbound > 0 || b.outbound > 0,
+  );
   const maxVal = Math.max(
     1,
     ...buckets.map((b) => Math.max(b.inbound, b.outbound)),
   );
   const active = hoveredIdx !== null ? buckets[hoveredIdx] : null;
+  const totalOut =
+    buckets.reduce((s, b) => s + b.outbound, 0) || totals?.outbound || 0;
+  const totalIn =
+    buckets.reduce((s, b) => s + b.inbound, 0) || totals?.inbound || 0;
 
   return (
-    <div className="dash-glass-card flex flex-col justify-between rounded-[1.5rem] p-5">
-      <div className="mb-3 flex items-start justify-between gap-2">
+    <div className="dash-glass-card flex h-full flex-col justify-between rounded-[1.5rem] p-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
             24-Hour Inbound vs Outbound
@@ -387,64 +446,74 @@ function HourlyFlowChartCard({ hours }: { hours: AnalyticsHour[] }) {
           <p className="text-[12px] text-slate-500">
             {active
               ? `${active.label}: ${fmt(active.outbound)} outbound · ${fmt(active.inbound)} inbound`
-              : "Peak customer reply hours from Meta"}
+              : hasHourlyTraffic
+                ? "Hover bars to inspect hourly reply peaks"
+                : "Live 24-hour reply & broadcast buckets"}
           </p>
         </div>
         <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600">
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-[#2563eb]" />
-            Outbound
+            Out ({fmt(totalOut)})
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-full bg-[#10b981]" />
-            Inbound
+            In ({fmt(totalIn)})
           </span>
         </div>
       </div>
 
-      {buckets.length === 0 ? (
-        <div className="grid h-40 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-[12.5px] text-slate-500">
-          <div className="flex items-center gap-2">
-            <Clock className="size-4 text-slate-400" />
-            Waiting for hourly Meta traffic data
+      <div className="relative flex h-40 items-end gap-1.5 rounded-2xl border border-slate-100 bg-slate-50/50 px-3 pb-2 pt-5">
+        {!hasHourlyTraffic ? (
+          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-slate-500">
+              <Clock className="size-3 text-slate-400" />
+              Listening for 24h Meta events
+            </span>
           </div>
-        </div>
-      ) : (
-        <div className="flex h-40 items-end gap-1.5 pt-4">
-          {buckets.map((bucket, idx) => {
-            const outH = Math.max(
-              6,
-              Math.round((bucket.outbound / maxVal) * 100),
-            );
-            const inH = Math.max(
-              6,
-              Math.round((bucket.inbound / maxVal) * 100),
-            );
-            return (
-              <div
-                key={`${bucket.label}-${idx}`}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className="group flex h-full flex-1 flex-col items-center justify-end gap-1"
-              >
-                <div className="flex h-full w-full items-end justify-center gap-0.5">
-                  <span
-                    style={{ height: `${outH}%` }}
-                    className="w-2 rounded-t-full bg-[#2563eb]/85 transition group-hover:bg-[#1d4ed8]"
-                  />
-                  <span
-                    style={{ height: `${inH}%` }}
-                    className="w-2 rounded-t-full bg-[#10b981]/85 transition group-hover:bg-[#059669]"
-                  />
-                </div>
-                <span className="text-[9.5px] text-slate-400 tabular-nums">
-                  {idx % 3 === 0 ? bucket.label : ""}
-                </span>
+        ) : null}
+
+        {buckets.map((bucket, idx) => {
+          const outH = hasHourlyTraffic
+            ? Math.max(8, Math.round((bucket.outbound / maxVal) * 100))
+            : 12;
+          const inH = hasHourlyTraffic
+            ? Math.max(8, Math.round((bucket.inbound / maxVal) * 100))
+            : 8;
+          return (
+            <div
+              key={`${bucket.label}-${idx}`}
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5"
+            >
+              <div className="flex h-full w-full items-end justify-center gap-0.5">
+                <span
+                  style={{ height: `${outH}%` }}
+                  className={cn(
+                    "w-2 rounded-t-full transition",
+                    hasHourlyTraffic
+                      ? "bg-[#2563eb]/85 group-hover:bg-[#1d4ed8]"
+                      : "bg-slate-200/80",
+                  )}
+                />
+                <span
+                  style={{ height: `${inH}%` }}
+                  className={cn(
+                    "w-2 rounded-t-full transition",
+                    hasHourlyTraffic
+                      ? "bg-[#10b981]/85 group-hover:bg-[#059669]"
+                      : "bg-slate-200/50",
+                  )}
+                />
               </div>
-            );
-          })}
-        </div>
-      )}
+              <span className="text-[9.5px] text-slate-400 tabular-nums">
+                {idx % 2 === 0 ? bucket.label : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -479,8 +548,12 @@ function DailyTrendChartCard({
     return { x, ySent, yDel, point: p };
   });
 
-  const sentLine = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.ySent}`).join(" ");
-  const delLine = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.yDel}`).join(" ");
+  const sentLine = coords
+    .map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.ySent}`)
+    .join(" ");
+  const delLine = coords
+    .map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.yDel}`)
+    .join(" ");
   const areaPath =
     coords.length > 1
       ? `${sentLine} L${coords[coords.length - 1].x},${height - padY} L${coords[0].x},${height - padY} Z`
@@ -578,7 +651,7 @@ function DailyTrendChartCard({
   );
 }
 
-/** Meta Pricing & Spend Breakdown SVG Donut Chart */
+/** Meta Pricing & Spend Breakdown SVG Donut Chart in ₹ INR */
 function SpendDonutCard({
   pricing,
   currency,
@@ -615,18 +688,23 @@ function SpendDonutCard({
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
-            Meta Spend Breakdown
+            Meta Spend Breakdown (₹)
           </h3>
           <p className="text-[12px] text-slate-500">
-            By WhatsApp pricing category
+            By WhatsApp pricing category ({currency})
           </p>
         </div>
         <Wallet className="size-4 text-slate-400" />
       </div>
 
       {segments.length === 0 ? (
-        <div className="grid h-44 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-[12.5px] text-slate-500">
-          No Meta billing breakdown reported yet
+        <div className="flex h-44 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-center">
+          <p className="text-[20px] font-bold text-slate-900 tabular-nums">
+            {money(0, currency)}
+          </p>
+          <p className="text-[12px] text-slate-500">
+            No Meta billing breakdown reported yet
+          </p>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-4 sm:flex-row">
@@ -656,7 +734,7 @@ function SpendDonutCard({
             </svg>
             <div className="absolute text-center">
               <p className="text-[10px] font-medium text-slate-400">TOTAL</p>
-              <p className="text-[14px] font-bold text-slate-900 tabular-nums">
+              <p className="text-[13px] font-bold text-slate-900 tabular-nums">
                 {money(totalCost, currency)}
               </p>
             </div>
@@ -694,17 +772,24 @@ function SpendDonutCard({
   );
 }
 
-/** Top Performing Meta Templates Leaderboard */
+/** Top Performing Meta Templates — shows analytics stats or live workspace templates */
 function TopTemplatesCard({
   templates,
+  workspaceTemplates,
   currency,
 }: {
   templates: AnalyticsReport["templates"];
+  workspaceTemplates: TemplateFacts[];
   currency: string;
 }) {
-  const top = useMemo(
+  const topAnalytics = useMemo(
     () => [...templates].sort((a, b) => b.sent - a.sent).slice(0, 5),
     [templates],
+  );
+
+  const fallbackTemplates = useMemo(
+    () => workspaceTemplates.slice(0, 5),
+    [workspaceTemplates],
   );
 
   return (
@@ -715,7 +800,9 @@ function TopTemplatesCard({
             Top Performing Templates
           </h3>
           <p className="text-[12px] text-slate-500">
-            Highest sent &amp; read performance
+            {topAnalytics.length > 0
+              ? "Highest sent & read performance"
+              : `${workspaceTemplates.length} Meta templates in your workspace`}
           </p>
         </div>
         <Link
@@ -726,11 +813,7 @@ function TopTemplatesCard({
         </Link>
       </div>
 
-      {top.length === 0 ? (
-        <div className="grid flex-1 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-[12.5px] text-slate-500">
-          Sync Meta analytics or send a template campaign to see rankings here.
-        </div>
-      ) : (
+      {topAnalytics.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[12.5px]">
             <thead>
@@ -743,7 +826,7 @@ function TopTemplatesCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {top.map((tpl) => {
+              {topAnalytics.map((tpl) => {
                 const readPct =
                   tpl.sent > 0 ? Math.round((tpl.read / tpl.sent) * 100) : 0;
                 return (
@@ -752,9 +835,12 @@ function TopTemplatesCard({
                     className="transition hover:bg-slate-50/80"
                   >
                     <td className="py-2.5 pr-3">
-                      <p className="max-w-[190px] truncate font-semibold text-slate-900">
+                      <Link
+                        href="/workspace/templates"
+                        className="block max-w-[190px] truncate font-semibold text-slate-900 hover:text-blue-700"
+                      >
                         {tpl.name}
-                      </p>
+                      </Link>
                       {tpl.category ? (
                         <span className="text-[10.5px] text-slate-400 uppercase">
                           {tpl.category}
@@ -771,7 +857,9 @@ function TopTemplatesCard({
                       {fmt(tpl.clicked)}
                     </td>
                     <td className="py-2.5 text-right font-medium text-slate-900 tabular-nums">
-                      {tpl.spent !== null ? money(tpl.spent, currency) : "—"}
+                      {tpl.spent !== null
+                        ? money(tpl.spent, currency)
+                        : money(0, currency)}
                     </td>
                   </tr>
                 );
@@ -779,19 +867,100 @@ function TopTemplatesCard({
             </tbody>
           </table>
         </div>
+      ) : fallbackTemplates.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-[12.5px]">
+            <thead>
+              <tr className="border-b border-slate-100 text-[11px] font-semibold text-slate-400 uppercase">
+                <th className="pb-2">Template</th>
+                <th className="pb-2">Category</th>
+                <th className="pb-2">Language</th>
+                <th className="pb-2 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {fallbackTemplates.map((tpl) => (
+                <tr
+                  key={tpl.id}
+                  className="transition hover:bg-slate-50/80"
+                >
+                  <td className="py-2.5 pr-3">
+                    <Link
+                      href="/workspace/templates"
+                      className="block max-w-[200px] truncate font-semibold text-slate-900 hover:text-blue-700"
+                    >
+                      {tpl.name}
+                    </Link>
+                  </td>
+                  <td className="py-2.5 text-[11.5px] text-slate-600 capitalize">
+                    {tpl.category.toLowerCase()}
+                  </td>
+                  <td className="py-2.5 text-[11.5px] text-slate-500">
+                    {tpl.language}
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                        tpl.status === "APPROVED"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : tpl.status === "REJECTED"
+                            ? "bg-red-50 text-red-600"
+                            : "bg-amber-50 text-amber-700",
+                      )}
+                    >
+                      {tpl.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center">
+          <p className="text-[12.5px] font-medium text-slate-600">
+            No templates synced yet.
+          </p>
+          <Link
+            href="/workspace/templates"
+            className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-slate-800 hover:text-blue-700"
+          >
+            <FileText className="size-3.5" />
+            Create or Sync Templates
+          </Link>
+        </div>
       )}
     </div>
   );
 }
 
-/** Urgent / Overdue Follow-ups & Live Inbox Queue */
-function UrgentFollowUpsCard({ tasks }: { tasks: FollowUpTask[] }) {
-  const sorted = useMemo(
+/** Urgent Follow-ups & Live Lead Queue — shows open tasks or active CRM leads */
+function UrgentFollowUpsCard({
+  tasks,
+  leads,
+}: {
+  tasks: FollowUpTask[];
+  leads: Lead[];
+}) {
+  const sortedTasks = useMemo(
     () =>
       [...tasks]
         .sort((a, b) => Number(b.overdue) - Number(a.overdue))
         .slice(0, 5),
     [tasks],
+  );
+
+  const recentLeads = useMemo(
+    () =>
+      [...leads]
+        .sort(
+          (a, b) =>
+            new Date(b.lastMessageAt).getTime() -
+            new Date(a.lastMessageAt).getTime(),
+        )
+        .slice(0, 5),
+    [leads],
   );
 
   return (
@@ -802,28 +971,26 @@ function UrgentFollowUpsCard({ tasks }: { tasks: FollowUpTask[] }) {
             Urgent Follow-ups &amp; Queue
           </h3>
           <p className="text-[12px] text-slate-500">
-            {tasks.length} open lead follow-ups
+            {sortedTasks.length > 0
+              ? `${tasks.length} open lead follow-ups`
+              : `${leads.length} active CRM leads in pipeline`}
           </p>
         </div>
         <Link
-          href="/workspace/inbox"
+          href={sortedTasks.length > 0 ? "/workspace/inbox" : "/workspace/crm"}
           className="text-[12px] font-semibold text-blue-600 hover:underline"
         >
-          Open inbox
+          {sortedTasks.length > 0 ? "Open inbox" : "Open CRM"}
         </Link>
       </div>
 
-      {sorted.length === 0 ? (
-        <div className="grid flex-1 place-items-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-[12.5px] text-slate-500">
-          All caught up! Interested leads appear here automatically.
-        </div>
-      ) : (
+      {sortedTasks.length > 0 ? (
         <ul className="divide-y divide-slate-100">
-          {sorted.map((task) => (
+          {sortedTasks.map((task) => (
             <li key={task.id}>
               <Link
                 href={`/workspace/inbox?conversation=${encodeURIComponent(task.conversationId)}`}
-                className="flex items-center gap-3 py-2.5 transition hover:bg-slate-50/80"
+                className="flex items-center gap-3 rounded-xl px-1 py-2.5 transition hover:bg-slate-50/80"
               >
                 <span
                   className={cn(
@@ -863,13 +1030,59 @@ function UrgentFollowUpsCard({ tasks }: { tasks: FollowUpTask[] }) {
             </li>
           ))}
         </ul>
+      ) : recentLeads.length > 0 ? (
+        <ul className="divide-y divide-slate-100">
+          {recentLeads.map((lead) => (
+            <li key={lead.id}>
+              <Link
+                href={`/workspace/inbox?conversation=${encodeURIComponent(lead.id)}`}
+                className="flex items-center gap-3 rounded-xl px-1 py-2.5 transition hover:bg-slate-50/80"
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-blue-50 text-blue-600">
+                  <MessageSquare className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold text-slate-900">
+                    {lead.contact.name || `+${lead.contact.waId}`}
+                  </p>
+                  <p className="truncate text-[11.5px] text-slate-500">
+                    {lead.lastMessagePreview || "Active WhatsApp conversation"}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                    lead.interest === "INTERESTED"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-slate-100 text-slate-600",
+                  )}
+                >
+                  {lead.interest === "INTERESTED" ? "Interested" : "New"}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 py-8 text-center">
+          <p className="text-[12.5px] font-medium text-slate-600">
+            No pending follow-ups right now.
+          </p>
+          <Link
+            href="/workspace/inbox"
+            className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-slate-800 hover:text-blue-700"
+          >
+            <Inbox className="size-3.5" />
+            Open WhatsApp Inbox
+          </Link>
+        </div>
       )}
     </div>
   );
 }
 
 function fmt(value: number): string {
-  return Math.round(value).toLocaleString("en-US");
+  return Math.round(value).toLocaleString("en-IN");
 }
 
 function dayLabel(iso: string): string {

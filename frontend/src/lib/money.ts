@@ -27,7 +27,9 @@ export function formatMoney(
 
   if (currency) {
     try {
-      return new Intl.NumberFormat(undefined, {
+      const locale =
+        currency.trim().toUpperCase() === "INR" ? "en-IN" : undefined;
+      return new Intl.NumberFormat(locale, {
         style: "currency",
         currency,
         maximumFractionDigits: digits,

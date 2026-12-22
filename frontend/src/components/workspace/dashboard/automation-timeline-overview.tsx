@@ -31,7 +31,13 @@ import {
   type AnalyticsPoint,
   type AnalyticsReport,
 } from "@/features/analytics/api";
-import { fetchTasks, type FollowUpTask } from "@/features/crm/api";
+import {
+  fetchPipeline,
+  fetchTasks,
+  type FollowUpTask,
+  type Lead,
+} from "@/features/crm/api";
+import { fetchTemplates, type TemplateFacts } from "@/features/templates/api";
 import { useOnboardingProgress } from "@/hooks/use-onboarding-progress";
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import { cn } from "@/lib/utils";
@@ -77,6 +83,10 @@ export function AutomationTimelineOverview({
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [report, setReport] = useState<AnalyticsReport | null>(null);
   const [tasks, setTasks] = useState<FollowUpTask[]>([]);
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [workspaceTemplates, setWorkspaceTemplates] = useState<TemplateFacts[]>(
+    [],
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -88,6 +98,8 @@ export function AutomationTimelineOverview({
 
   const canAnalytics = modules?.includes("analytics") ?? false;
   const canInbox = modules?.includes("inbox") ?? false;
+  const canTemplates = modules?.includes("templates") ?? false;
+  const canCrm = modules?.includes("crm") ?? false;
 
   useEffect(() => {
     const el = analyticsAnchorRef.current;
@@ -120,15 +132,22 @@ export function AutomationTimelineOverview({
     const loadAll = async (isInitial: boolean) => {
       if (isInitial) setLoading(true);
       try {
-        const [ov, rep, tsk] = await Promise.all([
+        const [ov, rep, tsk, tpl, pipe] = await Promise.all([
           canAnalytics ? fetchOverview().catch(() => null) : Promise.resolve(null),
           canAnalytics ? fetchReport({}).catch(() => null) : Promise.resolve(null),
           canInbox ? fetchTasks("mine").catch(() => null) : Promise.resolve(null),
+          canTemplates ? fetchTemplates().catch(() => null) : Promise.resolve(null),
+          canCrm ? fetchPipeline().catch(() => null) : Promise.resolve(null),
         ]);
         if (!active) return;
         if (ov) setOverview(ov);
         if (rep) setReport(rep);
         if (tsk) setTasks(tsk.tasks ?? []);
+        if (tpl) setWorkspaceTemplates(tpl.templates ?? []);
+        if (pipe) {
+          const allLeads = pipe.columns.flatMap((col) => col.rows);
+          setLeads(allLeads);
+        }
       } finally {
         if (active && isInitial) setLoading(false);
       }
@@ -146,7 +165,7 @@ export function AutomationTimelineOverview({
       active = false;
       window.clearInterval(timer);
     };
-  }, [modules, canAnalytics, canInbox]);
+  }, [modules, canAnalytics, canInbox, canTemplates, canCrm]);
 
   const handleRefresh = async () => {
     if (!canAnalytics || refreshing) return;
@@ -223,7 +242,12 @@ export function AutomationTimelineOverview({
   const period2Sent = secondHalf.reduce((acc, d) => acc + d.sent, 0);
 
   const activeTemplatesCount =
-    report?.totals?.templates ?? report?.templates.length ?? 0;
+    workspaceTemplates.length ||
+    report?.totals?.templates ||
+    report?.templates.length ||
+    0;
+
+  const billingCurrency = overview?.currency ?? report?.currency ?? "INR";
 
   // Real-time monthly scrubber
   const liveMonths = useMemo(() => {
@@ -446,13 +470,17 @@ export function AutomationTimelineOverview({
                   sub="Meta health"
                 />
                 <HeroMetric
-                  label="Meta Spend"
+                  label="Meta Spend (₹)"
                   value={
                     spendTotal !== null
-                      ? money(spendTotal, overview?.currency ?? "USD")
-                      : "—"
+                      ? money(spendTotal, billingCurrency)
+                      : "₹0.00"
                   }
-                  sub={overview?.currency ?? "Billed"}
+                  sub={
+                    spendTotal !== null
+                      ? `${billingCurrency} billed`
+                      : "INR (₹) · Ready"
+                  }
                   highlight
                 />
               </div>
@@ -611,10 +639,10 @@ export function AutomationTimelineOverview({
               </div>
               <div className="mt-3">
                 <p className="text-[22px] font-bold text-slate-900 tabular-nums">
-                  {tasks.length}
+                  {tasks.length || leads.length}
                 </p>
                 <p className="text-[11.5px] font-medium text-slate-500">
-                  Open Leads
+                  {tasks.length > 0 ? "Open Follow-ups" : "CRM Leads"}
                 </p>
               </div>
             </Link>
@@ -649,6 +677,8 @@ export function AutomationTimelineOverview({
             overview={overview}
             report={report}
             tasks={tasks}
+            leads={leads}
+            workspaceTemplates={workspaceTemplates}
             whatsapp={whatsapp}
             loading={loading}
             syncing={syncing}
