@@ -723,27 +723,13 @@ export class WhatsAppService {
     const version = this.graphVersion;
     const token = await this.exchangeCode(app, input.code);
 
-    let owned: string[];
-
-    try {
-      owned = await this.meta.listBusinessPhoneNumberIds({
-        version,
-        businessAccountId: input.wabaId,
-        token,
-      });
-    } catch (error) {
-      throw new BadGatewayException(
-        `Meta would not list the authorised account's numbers: ${explain(error)}`,
-      );
-    }
-
-    const phoneNumberId = input.phoneNumberId ?? this.onlyOwned(owned);
-
-    if (!owned.includes(phoneNumberId)) {
-      throw new BadRequestException(
-        "That phone number is not part of the WhatsApp Business account you authorised. Pick a number from inside the account and try again.",
-      );
-    }
+    // The dialog returns the number for every finish except a coexistence one,
+    // which reports the account alone. A named number is proven by reading its
+    // own node, so the WABA-level listing — the call Meta throttles with
+    // #80008 — runs only when the number has to be discovered.
+    const phoneNumberId =
+      input.phoneNumberId ??
+      (await this.soleOwnedNumber(version, input.wabaId, token));
 
     const phone = await this.readPhone(version, phoneNumberId, token);
     const businessName = await this.readBusinessName(version, input.wabaId, token);
@@ -756,6 +742,8 @@ export class WhatsAppService {
         appId: app.appId,
       });
     } catch (error) {
+      if (isThrottled(error)) throw throttled();
+
       throw new BadGatewayException(
         `Meta accepted the connection but would not send events to this app, so nothing would ever arrive: ${explain(error)}`,
       );
@@ -859,7 +847,27 @@ export class WhatsAppService {
    * account with several does not, and guessing would write the wrong number
    * into the workspace and route every customer to it.
    */
-  private onlyOwned(owned: string[]): string {
+  private async soleOwnedNumber(
+    version: string,
+    businessAccountId: string,
+    token: string,
+  ): Promise<string> {
+    let owned: string[];
+
+    try {
+      owned = await this.meta.listBusinessPhoneNumberIds({
+        version,
+        businessAccountId,
+        token,
+      });
+    } catch (error) {
+      if (isThrottled(error)) throw throttled();
+
+      throw new BadGatewayException(
+        `Meta would not list the authorised account's numbers: ${explain(error)}`,
+      );
+    }
+
     if (owned.length === 1) return owned[0];
 
     throw new BadRequestException(
@@ -1102,6 +1110,8 @@ export class WhatsAppService {
     try {
       return await this.meta.getPhoneNumber(version, phoneNumberId, token);
     } catch (error) {
+      if (isThrottled(error)) throw throttled();
+
       throw new BadGatewayException(
         `Meta accepted the account but would not describe number ${phoneNumberId}: ${explain(error)}`,
       );
@@ -1763,6 +1773,26 @@ function explain(error: unknown): string {
   }
 
   return error instanceof Error ? error.message : "Unexpected failure.";
+}
+
+/** Meta's WABA-level call throttle: (#80008) too many calls to this account. */
+const META_THROTTLED = 80008;
+
+function isThrottled(error: unknown): boolean {
+  return error instanceof MetaRequestError && error.code === META_THROTTLED;
+}
+
+/**
+ * #80008 is a quota on the whole WhatsApp Business account, not a fault in the
+ * request. The customer gets the one thing that helps — wait — and the UI gets
+ * a code it can put the Connect button on a cool-down for.
+ */
+function throttled(): BadGatewayException {
+  return new BadGatewayException({
+    code: "META_RATE_LIMIT",
+    message:
+      "Meta is rate-limiting this WhatsApp Business account (#80008). Wait about 30 minutes before trying again — retrying sooner keeps the limit in place.",
+  });
 }
 
 /**

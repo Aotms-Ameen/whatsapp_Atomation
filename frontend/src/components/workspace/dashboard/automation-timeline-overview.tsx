@@ -3,33 +3,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
-  Activity,
+  ArrowUpRight,
   BarChart3,
   Calendar,
-  ChevronDown,
-  ChevronUp,
   FileText,
   Inbox,
   Megaphone,
-  MessageSquare,
   PlugZap,
-  Plus,
   RefreshCw,
-  Send,
-  SlidersHorizontal,
   Sparkles,
   Target,
   Workflow,
-  Zap,
 } from "lucide-react";
 
+import {
+  AiOrchestrationOrbit,
+  type OrbitName,
+} from "@/components/ui/ai-orchestration-orbit";
 import { useAccess } from "@/components/workspace/access-provider";
 import {
   fetchOverview,
   fetchReport,
   syncAnalytics,
   type AnalyticsOverview,
+  type AnalyticsPoint,
   type AnalyticsReport,
 } from "@/features/analytics/api";
 import { fetchTasks, type FollowUpTask } from "@/features/crm/api";
@@ -51,54 +50,17 @@ const LazyOverviewAnalyticsSections = dynamic(
   },
 );
 
-type FilterCategory =
-  | "all"
-  | "broadcasts"
-  | "automations"
-  | "templates"
-  | "leads"
-  | "webhooks"
-  | "ai";
-
-const FILTER_PILLS: { key: FilterCategory; label: string }[] = [
-  { key: "broadcasts", label: "Broadcasts" },
-  { key: "automations", label: "Automations" },
-  { key: "templates", label: "Templates" },
-  { key: "leads", label: "Leads" },
-  { key: "webhooks", label: "Webhooks" },
-  { key: "ai", label: "AI Replies" },
-];
-
-const TOP_TABS = [
-  { key: "dynamics", label: "Live Dynamics", icon: Activity, href: null },
-  { key: "inbox", label: "Inbox", icon: Inbox, href: "/workspace/inbox" },
-  {
-    key: "campaigns",
-    label: "Campaigns",
-    icon: Megaphone,
-    href: "/workspace/campaigns",
-  },
-  {
-    key: "templates",
-    label: "Templates",
-    icon: FileText,
-    href: "/workspace/templates",
-  },
-  { key: "leads", label: "Leads", icon: Target, href: "/workspace/crm" },
-  {
-    key: "analytics",
-    label: "Analytics",
-    icon: BarChart3,
-    href: "/workspace/analytics",
-  },
-] as const;
+type PeriodTab = "28d" | "period1" | "period2";
 
 const POLL_INTERVAL_MS = 60_000;
 
 /**
- * Full-screen WhatsApp Automation Timeline Overview powered by 100% real-time
- * Meta & CRM data, shimmer skeleton loaders, and IntersectionObserver + dynamic
- * lazy loading for below-the-fold charts and tables.
+ * Flagship WhatsApp Automation Overview:
+ * - Zero duplicate pill clutter
+ * - Deep midnight-navy Hero Command Banner matching the Aurora left navbar,
+ *   paired with a custom 3D glassmorphic automation visual
+ * - Clean pure-white minimal glass Asymmetric Bento layout below
+ * - 100% real-time Meta & CRM data, skeleton loaders, and lazy-loaded charts
  */
 export function AutomationTimelineOverview({
   firstName,
@@ -107,6 +69,7 @@ export function AutomationTimelineOverview({
   firstName: string;
   userEmail: string;
 }) {
+  const router = useRouter();
   const { modules } = useAccess();
   const whatsapp = useWhatsAppStatus();
   const onboarding = useOnboardingProgress();
@@ -117,17 +80,9 @@ export function AutomationTimelineOverview({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [activeFilters, setActiveFilters] = useState<FilterCategory[]>([
-    "broadcasts",
-    "automations",
-    "templates",
-  ]);
-  const [activeWindow, setActiveWindow] = useState<"recent" | "current">(
-    "current",
-  );
+  const [periodTab, setPeriodTab] = useState<PeriodTab>("28d");
   const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
 
-  // Lazy-mount trigger for below-the-fold analytics sections
   const analyticsAnchorRef = useRef<HTMLDivElement | null>(null);
   const [analyticsVisible, setAnalyticsVisible] = useState(false);
 
@@ -150,14 +105,14 @@ export function AutomationTimelineOverview({
           observer.disconnect();
         }
       },
-      { rootMargin: "220px" },
+      { rootMargin: "240px" },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, [analyticsVisible]);
 
-  // Initial fetch + real-time 60s background refresh while tab is visible
+  // Initial fetch + 60s real-time background refresh while tab is visible
   useEffect(() => {
     if (modules === null) return;
     let active = true;
@@ -230,20 +185,14 @@ export function AutomationTimelineOverview({
     }
   };
 
-  const toggleFilter = (key: FilterCategory) => {
-    setActiveFilters((prev) =>
-      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
-    );
-  };
-
-  // Live metrics from Meta / Supabase
+  // Live metrics
   const sent = overview?.totals?.sent ?? 0;
   const delivered = overview?.totals?.delivered ?? 0;
   const inbound = overview?.totals?.inbound ?? 0;
   const deliveryRate =
     overview?.totals?.deliveryRate != null
       ? Math.round(overview.totals.deliveryRate * 100)
-      : 0;
+      : null;
 
   const spendTotal = useMemo(() => {
     if (!overview?.pricing) return null;
@@ -258,7 +207,25 @@ export function AutomationTimelineOverview({
     return priced ? sum : null;
   }, [overview]);
 
-  // Real-time monthly scrubber derived from overview.monthly or report.months
+  const daily = overview?.daily ?? [];
+  const midpoint = Math.floor(daily.length / 2);
+  const firstHalf = daily.slice(0, midpoint);
+  const secondHalf = daily.slice(midpoint);
+
+  const activeSeries: AnalyticsPoint[] =
+    periodTab === "period1"
+      ? firstHalf
+      : periodTab === "period2"
+        ? secondHalf
+        : daily;
+
+  const period1Sent = firstHalf.reduce((acc, d) => acc + d.sent, 0);
+  const period2Sent = secondHalf.reduce((acc, d) => acc + d.sent, 0);
+
+  const activeTemplatesCount =
+    report?.totals?.templates ?? report?.templates.length ?? 0;
+
+  // Real-time monthly scrubber
   const liveMonths = useMemo(() => {
     if (overview?.monthly && overview.monthly.length > 0) {
       return overview.monthly.slice(-7).map((pt) => {
@@ -287,7 +254,6 @@ export function AutomationTimelineOverview({
       });
     }
 
-    // Fallback to the actual last 7 calendar months with 0 count until Meta responds
     const now = new Date();
     return Array.from({ length: 7 }, (_, i) => {
       const dt = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
@@ -304,19 +270,6 @@ export function AutomationTimelineOverview({
   const logYear =
     liveMonths[liveMonths.length - 1]?.year ?? new Date().getFullYear();
 
-  const selectedMonth = selectedMonthKey
-    ? liveMonths.find((m) => m.key === selectedMonthKey) ?? null
-    : null;
-
-  const statusText =
-    whatsapp.state === "live"
-      ? "Live & Active"
-      : whatsapp.state === "pending"
-        ? "Awaiting Meta"
-        : whatsapp.state === "error"
-          ? "Needs Attention"
-          : "Not Connected";
-
   const businessLabel =
     whatsapp.number?.verifiedName ||
     whatsapp.number?.businessName ||
@@ -324,60 +277,14 @@ export function AutomationTimelineOverview({
 
   const businessSub = whatsapp.number?.display || userEmail;
 
-  const initials = businessLabel
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
-
-  // Split real daily series into Period I & Period II
-  const daily = overview?.daily ?? [];
-  const midpoint = Math.floor(daily.length / 2);
-  const firstHalf = daily.slice(0, midpoint);
-  const secondHalf = daily.slice(midpoint);
-
-  const period1Sent = firstHalf.reduce((acc, d) => acc + d.sent, 0);
-  const period1Delivered = firstHalf.reduce((acc, d) => acc + d.delivered, 0);
-  const period2Sent = selectedMonth
-    ? selectedMonth.sent
-    : secondHalf.reduce((acc, d) => acc + d.sent, 0);
-  const period2Delivered = selectedMonth
-    ? selectedMonth.delivered
-    : secondHalf.reduce((acc, d) => acc + d.delivered, 0);
-
-  const period1Rate =
-    period1Sent > 0 ? Math.round((period1Delivered / period1Sent) * 100) : 0;
-  const period2Rate =
-    period2Sent > 0 ? Math.round((period2Delivered / period2Sent) * 100) : 0;
-  const rateDelta = period2Rate - period1Rate;
-
-  const activeTemplatesCount =
-    report?.totals?.templates ?? report?.templates.length ?? 0;
-
-  const showBroadcasts =
-    activeFilters.length === 0 || activeFilters.includes("broadcasts");
-  const showAutomations =
-    activeFilters.length === 0 || activeFilters.includes("automations");
-  const showTemplates =
-    activeFilters.length === 0 || activeFilters.includes("templates");
-  const showLeads =
-    activeFilters.length === 0 || activeFilters.includes("leads");
-  const showWebhooks =
-    activeFilters.length === 0 || activeFilters.includes("webhooks");
-
-  const leadChips =
-    tasks.length > 0
-      ? tasks.slice(0, 3).map((t) => ({
-          id: t.id,
-          label: t.title,
-          href: `/workspace/inbox?conversation=${encodeURIComponent(t.conversationId)}`,
-        }))
-      : onboarding.steps.map((s) => ({
-          id: s.title,
-          label: s.title,
-          href: s.href,
-        }));
+  const statusText =
+    whatsapp.state === "live"
+      ? "WhatsApp Live"
+      : whatsapp.state === "pending"
+        ? "Awaiting Meta Webhook"
+        : whatsapp.state === "error"
+          ? "Needs Attention"
+          : "Not Connected";
 
   const syncedClock = overview?.syncedAt
     ? new Date(overview.syncedAt).toLocaleTimeString(undefined, {
@@ -387,735 +294,612 @@ export function AutomationTimelineOverview({
     : null;
 
   return (
-    <div className="flex min-h-[calc(100dvh-5.75rem)] flex-col overflow-hidden rounded-[1.85rem] border border-slate-200/80 bg-white/80 text-slate-900 shadow-[0_14px_40px_-24px_rgba(15,23,42,0.16)] backdrop-blur-xl">
-      {/* ================= TOP WHITE-TRANSPARENT HEADER & CURVED TAB ================= */}
-      <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 bg-slate-50/75 pt-1.5 backdrop-blur-md">
-        <div className="relative flex items-center gap-3 rounded-t-[1.5rem] bg-white px-4 py-3 pr-8 text-slate-900 sm:px-5">
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            title={syncedClock ? `Last synced ${syncedClock} — click to refresh` : "Refresh live Meta data"}
-            aria-label="Refresh live Meta data"
-            className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-200/80 bg-slate-50 text-slate-800 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600"
-          >
-            <RefreshCw
-              className={cn("size-4", refreshing && "animate-spin")}
-            />
-          </button>
-          <div>
-            <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-slate-900 sm:text-[22px]">
-              WhatsApp Automation
-            </h1>
-            {syncedClock ? (
-              <p className="text-[10.5px] font-medium text-slate-400">
-                Live · synced {syncedClock}
-              </p>
-            ) : null}
-          </div>
-
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-6 bottom-0 hidden size-6 sm:block"
-            style={{
-              background:
-                "radial-gradient(circle at 100% 0, transparent 23.5px, #ffffff 24px)",
-            }}
-          />
+    <div className="dash-glass-backdrop flex min-h-[calc(100dvh-5.75rem)] flex-col gap-6 rounded-[1.5rem] px-1 py-1 text-slate-900 sm:px-2">
+      {/* ================= 1. CLEAN MINIMAL HEADER (ZERO DUPLICATE PILLS) ================= */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-slate-900 sm:text-[25px]">
+            Welcome back, {firstName}
+          </h1>
+          <p className="mt-0.5 text-[13px] text-slate-500">
+            {syncedClock
+              ? `Live WhatsApp automation metrics · Synced at ${syncedClock}`
+              : "Monitor live WhatsApp delivery, automations, and customer replies."}
+          </p>
         </div>
 
-        {/* Right pill navigation tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2.5">
-          {TOP_TABS.map((tab) => {
-            const isCurrent = tab.href === null;
-            const PillIcon = tab.icon;
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleSyncMeta}
+            disabled={syncing || refreshing}
+            className="dash-glass-btn inline-flex h-9.5 items-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw
+              className={cn(
+                "size-3.5",
+                (syncing || refreshing) && "animate-spin",
+              )}
+            />
+            {syncing ? "Syncing…" : "Sync Meta"}
+          </button>
 
-            if (isCurrent) {
-              return (
-                <span
-                  key={tab.key}
-                  className="inline-flex h-9 items-center gap-2 rounded-full bg-linear-to-r from-[#f97316] to-[#ea580c] px-4 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(249,115,22,0.65)]"
-                >
-                  <PillIcon className="size-3.5" aria-hidden="true" />
-                  {tab.label}
-                </span>
-              );
-            }
-
-            return (
-              <Link
-                key={tab.key}
-                href={tab.href}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/80 px-3.5 text-[12.5px] font-medium text-slate-700 transition hover:border-blue-300/80 hover:bg-white hover:text-blue-700"
-              >
-                <PillIcon className="size-3.5 opacity-75" aria-hidden="true" />
-                {tab.label}
-              </Link>
-            );
-          })}
+          <Link
+            href="/workspace/campaigns"
+            className="dash-glass-btn-orange inline-flex h-9.5 items-center gap-2 rounded-full px-4 text-[12.5px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
+          >
+            <Megaphone className="size-3.5" />
+            New Campaign
+          </Link>
         </div>
       </div>
 
-      {/* ================= MAIN WHITE / WHITE-TRANSPARENT CANVAS ================= */}
-      <div className="flex flex-1 flex-col justify-between bg-white/90">
-        {/* ----- HERO PROFILE + LIVE KPI STRIP + FILTER PILLS ----- */}
-        <div className="grid grid-cols-1 gap-5 px-5 pt-5 pb-6 lg:grid-cols-12 lg:items-center lg:px-7">
-          <Link
-            href="/workspace/whatsapp"
-            className="group flex items-center gap-4 rounded-[1.5rem] border border-slate-200/80 bg-slate-50/75 p-3.5 pr-5 transition hover:border-blue-300/70 hover:bg-white hover:shadow-sm lg:col-span-4"
-          >
-            <div className="relative grid size-15 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-[#2f6fed] to-[#1a3365] text-[18px] font-bold text-white shadow-sm">
-              {initials || "WA"}
+      {/* ================= 2. HERO COMMAND BANNER (MATCHING AURORA NAVBAR + 3D VISUAL) ================= */}
+      <section className="aurora-sidebar-shell relative overflow-hidden rounded-[1.75rem] border border-white/15 p-6 text-white shadow-[0_20px_50px_-24px_rgba(15,23,42,0.45)] sm:p-7">
+        <div className="relative z-10 grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+          {/* Left: Command Summary + Direct CTA + Inline KPI Strip */}
+          <div className="space-y-5 lg:col-span-7">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span
-                aria-hidden="true"
                 className={cn(
-                  "absolute -bottom-1 -right-1 size-3.5 rounded-full ring-2 ring-white",
+                  "inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11.5px] font-semibold ring-1 backdrop-blur-md",
                   whatsapp.state === "live"
-                    ? "bg-emerald-500"
-                    : whatsapp.state === "pending"
-                      ? "bg-amber-400"
-                      : "bg-slate-400",
+                    ? "bg-emerald-500/15 text-emerald-300 ring-emerald-400/30"
+                    : whatsapp.state === "error"
+                      ? "bg-red-500/20 text-red-200 ring-red-400/35"
+                      : "bg-white/10 text-sky-100 ring-white/20",
                 )}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium text-slate-500">
-                WhatsApp Business · {onboarding.done}/{onboarding.total} ready
-              </p>
-              <p className="mt-0.5 truncate text-[16px] font-semibold text-slate-900 group-hover:text-blue-700">
-                {businessLabel}
-              </p>
-              <p className="truncate text-[12px] text-slate-500">
-                {businessSub}
-              </p>
-            </div>
-          </Link>
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    whatsapp.state === "live"
+                      ? "bg-emerald-400"
+                      : whatsapp.state === "error"
+                        ? "bg-red-400 animate-pulse"
+                        : "bg-amber-400",
+                  )}
+                />
+                {statusText}
+              </span>
 
-          {/* Right: 5 KPI Readouts (with Shimmer Skeletons while loading) */}
-          <div className="space-y-4 lg:col-span-8">
+              <span className="text-[12px] text-white/60">
+                {businessLabel} · {businessSub}
+              </span>
+            </div>
+
+            <div>
+              <h2 className="text-[24px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[28px]">
+                WhatsApp Automation Command Center
+              </h2>
+              <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-white/65">
+                {whatsapp.state === "live"
+                  ? "Your WhatsApp Business Cloud API is connected and streaming live delivery, replies, and Meta billing."
+                  : "Connect or verify your WhatsApp Business API to unlock live delivery curves, instant AI replies, and automated lead follow-ups."}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href={
+                  whatsapp.state === "live"
+                    ? "/workspace/inbox"
+                    : "/workspace/whatsapp"
+                }
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-[13px] font-semibold text-slate-950 shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-100 active:scale-95"
+              >
+                {whatsapp.state === "live" ? (
+                  <>
+                    <Inbox className="size-4" />
+                    Open Live Inbox
+                  </>
+                ) : (
+                  <>
+                    <PlugZap className="size-4 text-orange-400" />
+                    Fix WhatsApp Connection
+                  </>
+                )}
+                <ArrowUpRight className="size-3.5 opacity-70" />
+              </Link>
+
+              <Link
+                href="/workspace/automations"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-[13px] font-medium text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-white/18"
+              >
+                <Workflow className="size-4 text-sky-200" />
+                Manage Flows
+              </Link>
+            </div>
+
+            {/* Clean Inline Hero KPI Bar */}
             {loading && !overview ? (
               <div
                 aria-hidden="true"
-                className="grid grid-cols-2 gap-4 sm:grid-cols-5"
+                className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4"
               >
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <div key={i} className="space-y-2">
-                    <div className="h-3 w-16 animate-pulse rounded bg-slate-200/80" />
-                    <div className="h-6 w-20 animate-pulse rounded-md bg-slate-200" />
-                  </div>
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-16 animate-pulse rounded-2xl bg-white/10"
+                  />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-                <div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Connection
-                  </p>
-                  <p className="mt-0.5 truncate text-[18px] font-semibold tracking-tight text-slate-900">
-                    {statusText}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Messages Sent
-                  </p>
-                  <p className="mt-0.5 text-[21px] font-semibold tracking-tight text-slate-900 tabular-nums">
-                    {overview?.totals ? fmt(sent) : "—"}
-                    <span className="ml-1 text-[12px] font-normal text-slate-500">
-                      msg
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Delivered / In
-                  </p>
-                  <p className="mt-0.5 text-[21px] font-semibold tracking-tight text-slate-900 tabular-nums">
-                    {overview?.totals ? fmt(delivered) : "—"}
-                    <span className="text-[13px] font-normal text-slate-500">
-                      /{overview?.totals ? fmt(inbound) : "—"}
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Delivery Rate
-                  </p>
-                  <p className="mt-0.5 text-[21px] font-semibold tracking-tight text-slate-900 tabular-nums">
-                    {overview?.totals?.deliveryRate != null ? deliveryRate : "—"}
-                    <span className="ml-0.5 text-[12px] font-normal text-slate-500">
-                      %
-                    </span>
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Meta Spend
-                  </p>
-                  <p className="mt-0.5 text-[21px] font-semibold tracking-tight text-[#ea580c] tabular-nums">
-                    {spendTotal !== null
+              <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4">
+                <HeroMetric
+                  label="Messages Sent"
+                  value={overview?.totals ? fmt(sent) : "—"}
+                  sub={overview?.window ? `${overview.window.days}d window` : "Not synced"}
+                />
+                <HeroMetric
+                  label="Delivered / In"
+                  value={
+                    overview?.totals
+                      ? `${fmt(delivered)} / ${fmt(inbound)}`
+                      : "—"
+                  }
+                  sub="Outbound vs replies"
+                />
+                <HeroMetric
+                  label="Delivery Rate"
+                  value={deliveryRate !== null ? `${deliveryRate}%` : "—"}
+                  sub="Meta health"
+                />
+                <HeroMetric
+                  label="Meta Spend"
+                  value={
+                    spendTotal !== null
                       ? money(spendTotal, overview?.currency ?? "USD")
-                      : "—"}
-                  </p>
-                </div>
+                      : "—"
+                  }
+                  sub={overview?.currency ?? "Billed"}
+                  highlight
+                />
               </div>
             )}
+          </div>
 
-            {/* Filter Pills Row */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveFilters([]);
-                  setSelectedMonthKey(null);
+          {/* Right: Interactive AI & WhatsApp Orchestration Orbit with AOTMS Core */}
+          <div className="relative flex items-center justify-center lg:col-span-5">
+            <div className="w-full max-w-[360px] rounded-2xl bg-white/12 p-2 ring-1 ring-white/25 backdrop-blur-md">
+              <AiOrchestrationOrbit
+                accent="#fb923c"
+                speed={1}
+                showConnections
+                showLabels
+                icons={{
+                  Core: (
+                    <img
+                      src="/aotms-symbol.svg"
+                      alt="AOTMS Hub"
+                      className="size-full rounded-full object-contain"
+                    />
+                  ),
+                  DeepSeek: <WhatsAppOrbitMark />,
+                  Database: <GoogleSheetsOrbitMark />,
                 }}
-                title="Show all workflow streams"
-                aria-label="Reset workflow filters"
-                className="grid size-8 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-600"
-              >
-                <SlidersHorizontal className="size-3.5" />
-              </button>
+                labels={{
+                  DeepSeek: "WhatsApp",
+                  Database: "Google Sheets",
+                  Marketing: "Campaigns",
+                  Documents: "Templates",
+                  Workflows: "Automations",
+                  Partnerships: "CRM Leads",
+                  Settings: "Integrations",
+                }}
+                onSelect={(name) => handleOrbitSelect(name, router)}
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
-              {FILTER_PILLS.map((pill) => {
-                const active = activeFilters.includes(pill.key);
+      {/* ================= 3. CLEAN ASYMMETRIC BENTO GRID (PURE WHITE MINIMAL GLASS) ================= */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Left (8 cols): Primary Delivery & Replies Performance Graph */}
+        <div className="dash-glass-card flex flex-col justify-between rounded-[1.5rem] p-5 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+            <div>
+              <h3 className="text-[16px] font-semibold text-slate-900">
+                Delivery &amp; Traffic Curve
+              </h3>
+              <p className="text-[12px] text-slate-500">
+                Real-time Meta Cloud API sent vs delivered messages
+              </p>
+            </div>
+
+            {/* Clean Segmented Period Switcher */}
+            <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-50/90 p-1 text-[11.5px] font-medium">
+              {(
+                [
+                  { key: "28d", label: "28 Days" },
+                  { key: "period1", label: `Period I (${compactNum(period1Sent)})` },
+                  { key: "period2", label: `Period II (${compactNum(period2Sent)})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setPeriodTab(tab.key)}
+                  className={cn(
+                    "rounded-full px-3 py-1 transition",
+                    periodTab === tab.key
+                      ? "bg-white font-semibold text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading && !overview ? (
+            <div className="h-52 w-full animate-pulse rounded-2xl bg-slate-100" />
+          ) : (
+            <PrimaryGlassCurve
+              points={activeSeries}
+              onRefresh={handleRefresh}
+              refreshing={refreshing}
+            />
+          )}
+        </div>
+
+        {/* Right (4 cols): Live System Health, Webhook Pulse & Module Snapshot */}
+        <div className="flex flex-col gap-4 lg:col-span-4">
+          {/* Webhook Pulse Card */}
+          <Link
+            href="/workspace/whatsapp"
+            className="dash-glass-card group block rounded-[1.5rem] p-5 transition hover:-translate-y-0.5 hover:border-slate-300"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <p className="text-[14.5px] font-semibold text-slate-900">
+                  Webhook Pulse
+                </p>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                    whatsapp.state === "live"
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-slate-100 text-slate-500",
+                  )}
+                >
+                  {whatsapp.state === "live" ? "Live" : "Idle"}
+                </span>
+              </div>
+              <PlugZap className="size-4 text-slate-400 transition group-hover:text-orange-400" />
+            </div>
+
+            <div className="mt-3 h-12 w-full">
+              <WebhookPulseSvg live={whatsapp.state === "live"} />
+            </div>
+            <p className="mt-2 text-[11.5px] text-slate-500">
+              {whatsapp.state === "live"
+                ? "Receiving Meta webhook events normally."
+                : "Configure your Meta webhook to stream real-time events."}
+            </p>
+          </Link>
+
+          {/* Compact Module Snapshot Grid */}
+          <div className="grid flex-1 grid-cols-2 gap-3">
+            <Link
+              href="/workspace/templates"
+              className="dash-glass-card group flex flex-col justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <FileText className="size-4 text-slate-500 group-hover:text-slate-900" />
+                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-600" />
+              </div>
+              <div className="mt-3">
+                <p className="text-[22px] font-bold text-slate-900 tabular-nums">
+                  {activeTemplatesCount}
+                </p>
+                <p className="text-[11.5px] font-medium text-slate-500">
+                  Templates
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/workspace/crm"
+              className="dash-glass-card group flex flex-col justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
+            >
+              <div className="flex items-center justify-between">
+                <Target className="size-4 text-slate-500 group-hover:text-slate-900" />
+                <ArrowUpRight className="size-3.5 text-slate-300 group-hover:text-slate-600" />
+              </div>
+              <div className="mt-3">
+                <p className="text-[22px] font-bold text-slate-900 tabular-nums">
+                  {tasks.length}
+                </p>
+                <p className="text-[11.5px] font-medium text-slate-500">
+                  Open Leads
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/workspace/whatsapp"
+              className="dash-glass-card group col-span-2 flex items-center justify-between rounded-2xl p-4 transition hover:-translate-y-0.5 hover:border-slate-300"
+            >
+              <div>
+                <p className="text-[13px] font-semibold text-slate-900">
+                  Setup Checklist
+                </p>
+                <p className="text-[11.5px] text-slate-500">
+                  {onboarding.done} of {onboarding.total} steps completed
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-900 px-3 py-1 text-[11.5px] font-semibold text-white tabular-nums">
+                {Math.round(
+                  (onboarding.done / Math.max(1, onboarding.total)) * 100,
+                )}
+                %
+              </span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* ================= 4. LAZY-LOADED CHARTS, FLOWCHART & LEADERBOARD ================= */}
+      <div ref={analyticsAnchorRef}>
+        {analyticsVisible ? (
+          <LazyOverviewAnalyticsSections
+            overview={overview}
+            report={report}
+            tasks={tasks}
+            whatsapp={whatsapp}
+            loading={loading}
+            syncing={syncing}
+            onSync={handleSyncMeta}
+          />
+        ) : (
+          <AnalyticsSectionsSkeleton />
+        )}
+      </div>
+
+      {/* ================= 5. MINIMAL REAL-TIME MONTHLY LOG BAR ================= */}
+      <div className="pb-2">
+        {loading && !overview ? (
+          <div className="h-12 w-full animate-pulse rounded-full bg-slate-100" />
+        ) : (
+          <div className="dash-glass-card flex flex-wrap items-center justify-between gap-2 rounded-full p-1.5">
+            <div className="flex items-center gap-2.5 pl-1">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-900 text-white">
+                <Calendar className="size-3.5" aria-hidden="true" />
+              </span>
+              <span className="text-[11.5px] font-semibold text-slate-600">
+                {logYear} Activity
+              </span>
+            </div>
+
+            <div className="hidden flex-1 items-center justify-around px-4 md:flex">
+              {liveMonths.map((m) => {
+                const isSelected = selectedMonthKey === m.key;
                 return (
                   <button
-                    key={pill.key}
+                    key={m.key}
                     type="button"
-                    onClick={() => toggleFilter(pill.key)}
+                    onClick={() =>
+                      setSelectedMonthKey(isSelected ? null : m.key)
+                    }
+                    title={`${m.label} ${m.year}: ${fmt(m.sent)} sent`}
                     className={cn(
-                      "h-8 rounded-full px-3.5 text-[12px] font-medium transition",
-                      active
-                        ? "bg-[#1d3566] text-white shadow-xs"
-                        : "border border-slate-200/80 bg-slate-50/80 text-slate-600 hover:border-blue-300/70 hover:bg-white hover:text-slate-900",
+                      "relative flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] transition",
+                      isSelected
+                        ? "bg-slate-900 font-semibold text-white"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
                     )}
                   >
-                    {pill.label}
+                    <span>{m.label}</span>
+                    {m.sent > 0 ? (
+                      <span className="rounded-full bg-[#fdba74] px-1.5 py-0.5 text-[9px] font-bold text-slate-950 tabular-nums">
+                        {compactNum(m.sent)}
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
             </div>
-          </div>
-        </div>
 
-        {/* ----- HORIZONTAL COBALT & ORANGE TIMELINE AXIS ----- */}
-        <div className="relative px-5 py-2 lg:px-7">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2"
-            style={{
-              background:
-                "linear-gradient(90deg, #bfdbfe 0%, #3b82f6 28%, #f97316 64%, #fb923c 88%, #cbd5e1 100%)",
-            }}
-          />
-
-          <div className="relative flex items-center justify-between">
-            <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveWindow("recent");
-                    setSelectedMonthKey(null);
-                  }}
-                  aria-label="Focus Period I"
-                  className={cn(
-                    "grid size-10 place-items-center rounded-full bg-linear-to-b from-[#2f6fed] to-[#1a50c8] text-white shadow-[0_8px_18px_-6px_rgba(37,99,235,0.65)] transition-transform hover:scale-105",
-                    activeWindow === "recent" && "ring-4 ring-blue-200",
-                  )}
-                >
-                  <Send className="size-4" />
-                </button>
-              </div>
-              <div className="hidden items-center justify-between lg:flex">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveWindow("current");
-                    setSelectedMonthKey(null);
-                  }}
-                  aria-label="Focus Period II"
-                  className={cn(
-                    "grid size-10 place-items-center rounded-full bg-linear-to-r from-[#fb923c] via-[#f97316] to-[#ea580c] text-white shadow-[0_8px_18px_-6px_rgba(249,115,22,0.7)] transition-transform hover:scale-105",
-                    activeWindow === "current" && "ring-4 ring-orange-200",
-                  )}
-                >
-                  <Zap className="size-4" />
-                </button>
-
-                <Link
-                  href="/workspace/campaigns"
-                  title="New WhatsApp Campaign"
-                  aria-label="Create new campaign"
-                  className="grid size-10 place-items-center rounded-full bg-[#121c33] text-white shadow-md transition hover:scale-105 hover:bg-[#1d3566]"
-                >
-                  <Plus className="size-4.5" />
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ----- 2-COLUMN WORKFLOW TIMELINE STAGE (WITH SKELETON LOADER) ----- */}
-        {loading && !overview ? (
-          <div
-            aria-hidden="true"
-            className="grid grid-cols-1 gap-6 px-5 pt-4 pb-6 lg:grid-cols-2 lg:px-7"
-          >
-            {[0, 1].map((col) => (
-              <div key={col} className="space-y-4 pl-6">
-                <div className="h-5 w-28 animate-pulse rounded bg-slate-200" />
-                <div className="h-44 animate-pulse rounded-[1.5rem] bg-slate-100" />
-                <div className="h-28 animate-pulse rounded-[1.5rem] bg-slate-100" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="grid flex-1 grid-cols-1 gap-6 px-5 pt-3 pb-6 lg:grid-cols-2 lg:px-7">
-            {/* === COLUMN 1: PERIOD I === */}
-            <div className="relative pl-6 sm:pl-8">
-              <div
-                aria-hidden="true"
-                className="absolute bottom-2 left-5 top-0 w-px bg-slate-200"
-              />
-
-              <div className="mb-4 pl-4">
-                <p className="text-[15px] font-semibold text-slate-900">
-                  Period I
-                </p>
-                <p className="text-[11.5px] text-slate-500">
-                  First {firstHalf.length || 14} days · Outbound Broadcasts
-                </p>
-              </div>
-
-              <div className="relative mb-5 grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_1fr]">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-3 top-5 hidden h-px w-5 bg-slate-300 sm:block"
-                />
-
-                {showBroadcasts ? (
-                  <Link
-                    href="/workspace/campaigns"
-                    className="inline-flex h-11 items-center gap-2.5 self-start rounded-full bg-[#1e3361] p-1 pr-4 text-[12.5px] font-medium text-white shadow-xs transition hover:bg-[#2563eb]"
-                  >
-                    <span className="grid size-9 place-items-center rounded-full bg-white text-slate-900">
-                      <Megaphone className="size-4" />
-                    </span>
-                    <span>Broadcasts</span>
-                    <span className="text-sky-200 tabular-nums">
-                      {compactNum(period1Sent)}
-                    </span>
-                  </Link>
-                ) : null}
-
-                <Link
-                  href="/workspace/analytics"
-                  className="group block rounded-[1.5rem] border border-slate-200/80 bg-white/85 p-4 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.14)] backdrop-blur-md transition hover:border-blue-300/80 hover:bg-white"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[15px] font-semibold text-slate-900">
-                      Delivery Flow
-                    </p>
-                    <span className="grid size-8 place-items-center rounded-full bg-blue-50 text-blue-600">
-                      <BarChart3 className="size-3.5" />
-                    </span>
-                  </div>
-
-                  <div className="relative my-3 h-22 w-full">
-                    <WaveBandSvg variant="first" />
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#121c33] px-3.5 py-1 text-[11.5px] font-bold text-white shadow-md tabular-nums">
-                      {fmt(period1Delivered)} / {fmt(period1Sent)}
-                    </div>
-                  </div>
-
-                  <div className="flex items-baseline justify-between text-[12px]">
-                    <span className="text-slate-500">
-                      Average:{" "}
-                      <strong className="text-[15px] font-semibold text-slate-900 tabular-nums">
-                        {period1Rate}%
-                      </strong>
-                    </span>
-                    <span className="font-semibold text-emerald-600 tabular-nums">
-                      {firstHalf.length}d window
-                    </span>
-                  </div>
-                </Link>
-              </div>
-
-              <div className="relative flex items-start gap-4">
-                <div className="flex shrink-0 flex-col items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-2 text-slate-500 shadow-2xs">
-                  <ChevronUp className="size-3.5" />
-                  <ChevronDown className="size-3.5" />
-                </div>
-
-                {showLeads ? (
-                  <div className="flex-1 rounded-[1.5rem] border border-slate-200/80 bg-white/85 p-4 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.14)] backdrop-blur-md">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-[15px] font-semibold text-slate-900">
-                        Active Follow-ups
-                      </p>
-                      <Link
-                        href="/workspace/crm"
-                        className="grid size-8 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-blue-600 hover:text-white"
-                        aria-label="Open leads"
-                      >
-                        <Target className="size-3.5" />
-                      </Link>
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {leadChips.map((chip, idx) => (
-                        <Link
-                          key={chip.id}
-                          href={chip.href}
-                          className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-slate-50/80 px-3 py-1.5 text-[12px] font-medium text-slate-800 transition hover:border-blue-300 hover:bg-blue-50/60 hover:text-blue-800"
-                        >
-                          <span
-                            className={cn(
-                              "size-2 rounded-full",
-                              idx % 3 === 0
-                                ? "bg-orange-500"
-                                : idx % 3 === 1
-                                  ? "bg-emerald-500"
-                                  : "bg-blue-500",
-                            )}
-                          />
-                          <span className="max-w-[175px] truncate">
-                            {chip.label}
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-
-            {/* === COLUMN 2: PERIOD II / SELECTED MONTH === */}
-            <div className="relative pl-6 sm:pl-8">
-              <div
-                aria-hidden="true"
-                className="absolute bottom-2 left-5 top-0 w-px bg-slate-200"
-              />
-
-              <div className="mb-4 pl-4">
-                <p className="text-[15px] font-semibold text-slate-900">
-                  {selectedMonth
-                    ? `${selectedMonth.label} ${selectedMonth.year}`
-                    : "Period II"}
-                </p>
-                <p className="text-[11.5px] text-slate-500">
-                  {selectedMonth
-                    ? "Selected month live Meta metrics"
-                    : `Latest ${secondHalf.length || 14} days · Automations & Webhook`}
-                </p>
-              </div>
-
-              <div className="relative mb-5 grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_1fr]">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-3 top-5 hidden h-px w-5 bg-slate-300 sm:block"
-                />
-
-                <div className="flex flex-col gap-2.5">
-                  {showAutomations ? (
-                    <Link
-                      href="/workspace/automations"
-                      className="inline-flex h-11 items-center gap-2.5 rounded-full bg-[#1e3361] p-1 pr-4 text-[12.5px] font-medium text-white shadow-xs transition hover:bg-[#2563eb]"
-                    >
-                      <span className="grid size-9 place-items-center rounded-full bg-white text-slate-900">
-                        <Workflow className="size-4" />
-                      </span>
-                      <span>Auto Flows</span>
-                      <span className="text-sky-200 tabular-nums">
-                        {tasks.length}
-                      </span>
-                    </Link>
-                  ) : null}
-
-                  {showTemplates ? (
-                    <Link
-                      href="/workspace/templates"
-                      className="inline-flex h-11 items-center gap-2.5 rounded-full bg-[#1e3361] p-1 pr-4 text-[12.5px] font-medium text-white shadow-xs transition hover:bg-[#2563eb]"
-                    >
-                      <span className="grid size-9 place-items-center rounded-full bg-white text-slate-900">
-                        <FileText className="size-4" />
-                      </span>
-                      <span>Templates</span>
-                      <span className="text-sky-200 tabular-nums">
-                        {activeTemplatesCount}
-                      </span>
-                    </Link>
-                  ) : null}
-                </div>
-
-                <Link
-                  href="/workspace/inbox"
-                  className="group block rounded-[1.5rem] border border-slate-200/80 bg-white/85 p-4 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.14)] backdrop-blur-md transition hover:border-orange-300/80 hover:bg-white"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[15px] font-semibold text-slate-900">
-                      Live Replies
-                    </p>
-                    <span className="grid size-8 place-items-center rounded-full bg-orange-50 text-orange-600">
-                      <MessageSquare className="size-3.5" />
-                    </span>
-                  </div>
-
-                  <div className="relative my-3 h-22 w-full">
-                    <WaveBandSvg variant="second" />
-                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#121c33] px-3.5 py-1 text-[11.5px] font-bold text-white shadow-md tabular-nums">
-                      {fmt(period2Delivered)} / {fmt(inbound)}
-                    </div>
-                  </div>
-
-                  <div className="flex items-baseline justify-between text-[12px]">
-                    <span className="text-slate-500">
-                      Average:{" "}
-                      <strong className="text-[15px] font-semibold text-slate-900 tabular-nums">
-                        {period2Rate}%
-                      </strong>
-                    </span>
-                    <span className="font-semibold text-blue-600 tabular-nums">
-                      {rateDelta >= 0 ? `+${rateDelta}%` : `${rateDelta}%`} ◆
-                    </span>
-                  </div>
-                </Link>
-              </div>
-
-              <div className="relative flex items-start gap-4">
-                <div className="flex shrink-0 flex-col items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-2 text-slate-500 shadow-2xs">
-                  <ChevronUp className="size-3.5" />
-                  <ChevronDown className="size-3.5" />
-                </div>
-
-                {showWebhooks ? (
-                  <Link
-                    href="/workspace/whatsapp"
-                    className="group flex-1 rounded-[1.5rem] border border-slate-200/80 bg-white/85 p-4 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.14)] backdrop-blur-md transition hover:border-blue-300/80 hover:bg-white"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <p className="text-[15px] font-semibold text-slate-900">
-                          Webhook Pulse
-                        </p>
-                        <span
-                          className={cn(
-                            "rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase",
-                            whatsapp.state === "live"
-                              ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
-                              : "bg-slate-100 text-slate-500",
-                          )}
-                        >
-                          {whatsapp.state === "live" ? "Live" : "Idle"}
-                        </span>
-                      </div>
-                      <span className="grid size-8 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-                        <PlugZap className="size-3.5" />
-                      </span>
-                    </div>
-
-                    <div className="mt-3 h-12 w-full">
-                      <WebhookPulseSvg live={whatsapp.state === "live"} />
-                    </div>
-                  </Link>
-                ) : null}
-              </div>
-            </div>
+            <Link
+              href="/workspace/ai"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-900 px-3.5 text-[11.5px] font-semibold text-white transition hover:bg-slate-800"
+            >
+              <Sparkles className="size-3.5 text-orange-300" />
+              AI Assistant
+            </Link>
           </div>
         )}
-
-        {/* ----- LAZY-LOADED LIVE CHARTS, FLOWCHART & ACTIONABLE TABLES ----- */}
-        <div ref={analyticsAnchorRef}>
-          {analyticsVisible ? (
-            <LazyOverviewAnalyticsSections
-              overview={overview}
-              report={report}
-              tasks={tasks}
-              whatsapp={whatsapp}
-              loading={loading}
-              syncing={syncing}
-              onSync={handleSyncMeta}
-            />
-          ) : (
-            <AnalyticsSectionsSkeleton />
-          )}
-        </div>
-
-        {/* ----- BOTTOM REAL-TIME INTERACTIVE TIMELINE SCRUBBER BAR ----- */}
-        <div className="px-4 pb-4 pt-1 sm:px-6">
-          {loading && !overview ? (
-            <div
-              aria-hidden="true"
-              className="h-12 w-full animate-pulse rounded-full bg-slate-100"
-            />
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-full border border-slate-200/85 bg-slate-50/85 p-1.5 shadow-2xs backdrop-blur-md">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#121c33] text-white shadow-xs">
-                  <Calendar className="size-4" aria-hidden="true" />
-                </span>
-                <span className="hidden text-[11px] font-medium leading-tight text-slate-500 sm:block">
-                  {logYear}
-                  <br />
-                  Log
-                </span>
-              </div>
-
-              {/* Real-Time Monthly Scrubber from Meta Analytics */}
-              <div className="hidden flex-1 items-center justify-around px-3 md:flex">
-                {liveMonths.map((m) => {
-                  const isSelected = selectedMonthKey === m.key;
-                  return (
-                    <button
-                      key={m.key}
-                      type="button"
-                      onClick={() =>
-                        setSelectedMonthKey(isSelected ? null : m.key)
-                      }
-                      title={`${m.label} ${m.year}: ${fmt(m.sent)} sent · ${fmt(m.delivered)} delivered`}
-                      className={cn(
-                        "relative flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] transition",
-                        isSelected
-                          ? "bg-orange-50 font-semibold text-orange-700 ring-1 ring-orange-200"
-                          : "text-slate-500 hover:bg-white hover:text-slate-900",
-                      )}
-                    >
-                      <span>{m.label}</span>
-                      <span className="relative grid size-6 place-items-center rounded-full border border-slate-200/80 bg-white text-slate-600">
-                        <BarChart3 className="size-3" />
-                        {m.sent > 0 ? (
-                          <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f97316] px-1 text-[8px] font-bold text-white tabular-nums">
-                            {compactNum(m.sent)}
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right Active Dark-Navy Period Selector Pill with Live Counts */}
-              <div className="flex items-center gap-1.5 rounded-full bg-[#121c33] p-1 text-[11.5px] font-semibold text-white shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveWindow("recent");
-                    setSelectedMonthKey(null);
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-2.5 py-1 transition",
-                    activeWindow === "recent" && !selectedMonthKey
-                      ? "bg-white/15 text-white"
-                      : "text-white/65 hover:text-white",
-                  )}
-                >
-                  <span>Period I</span>
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f97316] px-1 text-[9px] font-bold text-white tabular-nums">
-                    {compactNum(period1Sent)}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveWindow("current");
-                    setSelectedMonthKey(null);
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-2.5 py-1 transition",
-                    activeWindow === "current" && !selectedMonthKey
-                      ? "bg-white/15 text-white"
-                      : "text-white/65 hover:text-white",
-                  )}
-                >
-                  <span>Period II</span>
-                  <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f97316] px-1 text-[9px] font-bold text-white tabular-nums">
-                    {compactNum(period2Sent)}
-                  </span>
-                </button>
-
-                <Link
-                  href="/workspace/ai"
-                  title="AI Assistant"
-                  aria-label="Open AI assistant"
-                  className="grid size-7 place-items-center rounded-full bg-linear-to-b from-[#2f6fed] to-[#1a50c8] text-white transition hover:brightness-110"
-                >
-                  <Sparkles className="size-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );
 }
 
-/** Dual-wave cobalt & orange band chart on clean white surface. */
-function WaveBandSvg({ variant }: { variant: "first" | "second" }) {
-  const topPath =
-    variant === "first"
-      ? "M0 24 Q 35 14, 70 22 T 140 18 T 210 12 T 280 20"
-      : "M0 26 Q 40 16, 80 24 T 160 14 T 230 20 T 280 16";
-
-  const bottomPath =
-    variant === "first"
-      ? "M0 54 Q 40 60, 80 50 T 160 56 T 230 48 T 280 54"
-      : "M0 52 Q 35 46, 75 54 T 155 48 T 225 56 T 280 50";
-
+function HeroMetric({
+  label,
+  value,
+  sub,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  highlight?: boolean;
+}) {
   return (
-    <svg
-      viewBox="0 0 280 76"
-      preserveAspectRatio="none"
-      className="size-full overflow-visible"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient
-          id={`whiteWave-${variant}`}
-          x1="0"
-          y1="0"
-          x2="0"
-          y2="1"
-        >
-          <stop
-            offset="0%"
-            stopColor={variant === "first" ? "#3b82f6" : "#f97316"}
-            stopOpacity="0.28"
-          />
-          <stop
-            offset="65%"
-            stopColor={variant === "first" ? "#93c5fd" : "#fdba74"}
-            stopOpacity="0.1"
-          />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.02" />
-        </linearGradient>
-      </defs>
-      <path
-        d={`${topPath} L 280 54 L 0 54 Z`}
-        fill={`url(#whiteWave-${variant})`}
-      />
-      <path
-        d={topPath}
-        fill="none"
-        stroke={variant === "first" ? "#2563eb" : "#f97316"}
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <path
-        d={bottomPath}
-        fill="none"
-        stroke="#cbd5e1"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </svg>
+    <div className="rounded-2xl border border-white/12 bg-white/[0.06] px-3.5 py-3 backdrop-blur-md">
+      <p className="text-[10.5px] font-medium tracking-wide text-white/55 uppercase">
+        {label}
+      </p>
+      <p
+        className={cn(
+          "mt-1 truncate text-[19px] font-bold tracking-tight tabular-nums",
+          highlight ? "text-orange-200" : "text-white",
+        )}
+      >
+        {value}
+      </p>
+      <p className="mt-0.5 truncate text-[10.5px] text-white/45">{sub}</p>
+    </div>
   );
 }
 
-/** Crisp ECG-style webhook pulse waveform on clean white surface. */
+function PrimaryGlassCurve({
+  points,
+  onRefresh,
+  refreshing,
+}: {
+  points: AnalyticsPoint[];
+  onRefresh: () => void;
+  refreshing: boolean;
+}) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const width = 620;
+  const height = 190;
+  const padX = 14;
+  const padY = 18;
+
+  const hasData = points.length >= 2 && points.some((p) => p.sent > 0);
+  const maxVal = Math.max(
+    1,
+    ...points.map((p) => Math.max(p.sent, p.delivered)),
+  );
+
+  const coords = hasData
+    ? points.map((p, i) => ({
+        x: padX + (i / (points.length - 1)) * (width - padX * 2),
+        ySent: height - padY - (p.sent / maxVal) * (height - padY * 2),
+        yDel: height - padY - (p.delivered / maxVal) * (height - padY * 2),
+        point: p,
+      }))
+    : [];
+
+  const sentPath = coords
+    .map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.ySent}`)
+    .join(" ");
+  const delPath = coords
+    .map((c, i) => `${i === 0 ? "M" : "L"}${c.x},${c.yDel}`)
+    .join(" ");
+  const areaPath =
+    coords.length > 1
+      ? `${sentPath} L${coords[coords.length - 1].x},${height - padY} L${coords[0].x},${height - padY} Z`
+      : "";
+
+  const active = hoverIdx !== null ? coords[hoverIdx] : null;
+
+  if (!hasData) {
+    return (
+      <div className="flex h-52 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-6 text-center">
+        <div className="grid size-10 place-items-center rounded-2xl bg-white text-slate-400 shadow-xs ring-1 ring-slate-200/80">
+          <BarChart3 className="size-5" />
+        </div>
+        <div>
+          <p className="text-[13.5px] font-semibold text-slate-800">
+            No Meta traffic recorded in this window yet
+          </p>
+          <p className="mt-0.5 text-[12px] text-slate-500">
+            Once your WhatsApp number sends or receives messages, your live curve appears here.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={refreshing}
+          className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium text-slate-700 hover:text-slate-950"
+        >
+          <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
+          Check again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between text-[12px] text-slate-500">
+        <span>
+          {active
+            ? `${new Date(active.point.start).toLocaleDateString(undefined, { day: "numeric", month: "short" })} — ${fmt(active.point.sent)} sent · ${fmt(active.point.delivered)} delivered`
+            : "Hover any point for daily breakdown"}
+        </span>
+        <div className="flex items-center gap-3 text-[11px] font-medium">
+          <span className="inline-flex items-center gap-1 text-slate-700">
+            <span className="size-2 rounded-full bg-slate-900" />
+            Sent
+          </span>
+          <span className="inline-flex items-center gap-1 text-slate-700">
+            <span className="size-2 rounded-full bg-[#fb923c]" />
+            Delivered
+          </span>
+        </div>
+      </div>
+
+      <div className="relative h-48 w-full">
+        <svg viewBox={`0 0 ${width} ${height}`} className="size-full overflow-visible">
+          <defs>
+            <linearGradient id="heroCurveFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0f172a" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0.01" />
+            </linearGradient>
+          </defs>
+          {[45, 95, 145].map((y) => (
+            <line
+              key={y}
+              x1="0"
+              y1={y}
+              x2={width}
+              y2={y}
+              stroke="#e2e8f0"
+              strokeDasharray="3 4"
+            />
+          ))}
+          <path d={areaPath} fill="url(#heroCurveFill)" />
+          <path
+            d={sentPath}
+            fill="none"
+            stroke="#0f172a"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d={delPath}
+            fill="none"
+            stroke="#fb923c"
+            strokeWidth="2"
+            strokeDasharray="4 3"
+            strokeLinecap="round"
+          />
+          {coords.map((c, idx) => (
+            <g key={c.point.start}>
+              <circle
+                cx={c.x}
+                cy={c.ySent}
+                r={hoverIdx === idx ? 5 : 3}
+                fill={hoverIdx === idx ? "#fb923c" : "#ffffff"}
+                stroke="#0f172a"
+                strokeWidth="2"
+              />
+              <rect
+                x={c.x - 10}
+                y={0}
+                width={20}
+                height={height}
+                fill="transparent"
+                className="cursor-pointer"
+                onMouseEnter={() => setHoverIdx(idx)}
+                onMouseLeave={() => setHoverIdx(null)}
+              />
+            </g>
+          ))}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 function WebhookPulseSvg({ live }: { live: boolean }) {
   return (
     <svg
@@ -1127,20 +911,13 @@ function WebhookPulseSvg({ live }: { live: boolean }) {
       <path
         d="M0 32 L 24 32 L 32 10 L 40 42 L 48 32 L 74 32 L 82 26 L 90 32 L 118 32 L 126 8 L 134 42 L 142 32 L 170 32 L 180 24 L 190 32 L 218 32 L 226 12 L 234 40 L 242 32 L 272 32 L 280 26 L 288 32 L 320 32"
         fill="none"
-        stroke={live ? "#1e3a8a" : "#94a3b8"}
-        strokeWidth="2.2"
+        stroke={live ? "#0f172a" : "#cbd5e1"}
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="126" cy="8" r="3.5" fill={live ? "#10b981" : "#94a3b8"} />
-      <circle
-        cx="226"
-        cy="12"
-        r="3.5"
-        fill={live ? "#f97316" : "#94a3b8"}
-        stroke="#121c33"
-        strokeWidth="1.2"
-      />
+      <circle cx="126" cy="8" r="3.5" fill={live ? "#10b981" : "#cbd5e1"} />
+      <circle cx="226" cy="12" r="3.5" fill={live ? "#fb923c" : "#cbd5e1"} />
     </svg>
   );
 }
@@ -1153,4 +930,62 @@ function compactNum(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
   return String(Math.round(value));
+}
+
+function handleOrbitSelect(
+  name: OrbitName | null,
+  router: ReturnType<typeof useRouter>,
+) {
+  if (!name) return;
+  const routes: Partial<Record<OrbitName, string>> = {
+    DeepSeek: "/workspace/whatsapp",
+    Meta: "/workspace/whatsapp",
+    OpenAI: "/workspace/ai",
+    Claude: "/workspace/ai",
+    Gemini: "/workspace/ai",
+    Marketing: "/workspace/campaigns",
+    Documents: "/workspace/templates",
+    Workflows: "/workspace/automations",
+    Analytics: "/workspace/analytics",
+    Partnerships: "/workspace/crm",
+    Database: "/workspace/contacts",
+    Settings: "/workspace/whatsapp",
+  };
+  const target = routes[name];
+  if (target) router.push(target);
+}
+
+/** Crisp WhatsApp brand mark for the orchestration orbit. */
+function WhatsAppOrbitMark() {
+  return (
+    <svg viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="30" fill="#25D366" />
+      <path
+        d="M32 15C22.6 15 15 22.4 15 31.6C15 34.9 16 38 17.7 40.6L15.6 48.4L23.7 46.3C26.2 47.7 29 48.5 32 48.5C41.4 48.5 49 41.1 49 31.9C49 22.6 41.4 15 32 15ZM41.5 38.6C41.1 39.7 39.2 40.7 38.2 40.8C37.2 40.9 36.1 41.2 31.5 39.4C25.8 37.1 22.2 31.2 21.9 30.8C21.6 30.4 19.6 27.8 19.6 25C19.6 22.2 21.1 20.9 21.6 20.3C22.1 19.8 22.8 19.6 23.2 19.6H24.3C24.7 19.6 25.2 19.5 25.7 20.7C26.2 21.9 27.4 24.9 27.5 25.2C27.7 25.5 27.8 25.9 27.6 26.3C27.4 26.7 27.2 27 26.9 27.4C26.5 27.8 26.1 28.3 25.8 28.6C25.5 28.9 25.1 29.3 25.5 30C25.9 30.7 27.3 32.9 29.3 34.7C31.9 37 34.1 37.7 34.8 38.1C35.5 38.4 35.9 38.3 36.3 37.9C36.7 37.4 38 35.9 38.5 35.2C38.9 34.5 39.4 34.6 40 34.9C40.6 35.1 43.7 36.7 44.4 37C45.1 37.3 45.5 37.5 45.7 37.8C45.9 38.1 45.9 39.4 45.5 40.5L41.5 38.6Z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
+
+/** Crisp Google Sheets mark for the orchestration orbit. */
+function GoogleSheetsOrbitMark() {
+  return (
+    <svg viewBox="0 0 64 64" fill="none">
+      <rect x="12" y="6" width="40" height="52" rx="6" fill="#0F9D58" />
+      <path d="M38 6L52 20H42C39.8 20 38 18.2 38 16V6Z" fill="#87CEAC" />
+      <rect
+        x="20"
+        y="28"
+        width="24"
+        height="18"
+        rx="2"
+        stroke="#FFFFFF"
+        strokeWidth="2.6"
+      />
+      <line x1="20" y1="34" x2="44" y2="34" stroke="#FFFFFF" strokeWidth="2.4" />
+      <line x1="20" y1="40" x2="44" y2="40" stroke="#FFFFFF" strokeWidth="2.4" />
+      <line x1="30" y1="28" x2="30" y2="46" stroke="#FFFFFF" strokeWidth="2.4" />
+    </svg>
+  );
 }

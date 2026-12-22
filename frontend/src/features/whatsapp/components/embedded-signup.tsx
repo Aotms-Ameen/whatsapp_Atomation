@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CircleAlert, LoaderCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { CircleAlert, Clock, LoaderCircle, ShieldCheck, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
@@ -13,6 +13,13 @@ import {
   type WhatsAppAccount,
 } from "./api";
 import { preloadSignupSdk, runEmbeddedSignup } from "./facebook-sdk";
+
+/**
+ * #80008 is Meta's quota on the whole WhatsApp Business account. The API tells
+ * the customer to wait about half an hour; the button stays off for five
+ * minutes so repeated clicks stop feeding the throttle, then lets them retry.
+ */
+const COOLDOWN_SECONDS = 5 * 60;
 
 /**
  * The path almost everyone should take: one button, no keys to copy.
@@ -32,6 +39,17 @@ export function EmbeddedSignup({
   const [sdk, setSdk] = React.useState<"loading" | "ready" | "failed">("loading");
   const [busy, setBusy] = React.useState<"dialog" | "saving" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [cooldown, setCooldown] = React.useState(0);
+
+  // One timeout per second rather than an interval, same as the signup code's
+  // resend timer: nothing to clear early and no two ticks racing one state.
+  React.useEffect(() => {
+    if (cooldown <= 0) return;
+
+    const timer = window.setTimeout(() => setCooldown(cooldown - 1), 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
   React.useEffect(() => {
     let active = true;
@@ -54,10 +72,11 @@ export function EmbeddedSignup({
 
   const appId = config.appId;
   const configId = config.configId;
-  const canStart = Boolean(appId && configId) && sdk === "ready" && busy === null;
+  const canStart =
+    Boolean(appId && configId) && sdk === "ready" && busy === null && cooldown === 0;
 
   async function start() {
-    if (!appId || !configId) return;
+    if (!appId || !configId || cooldown > 0) return;
 
     setError(null);
     setBusy("dialog");
@@ -93,11 +112,17 @@ export function EmbeddedSignup({
       onConnected(account);
     } catch (failure) {
       setBusy(null);
-      setError(
-        failure instanceof ApiError
-          ? failure.message
-          : "The connection could not be saved.",
-      );
+
+      if (!(failure instanceof ApiError)) {
+        setError("The connection could not be saved.");
+        return;
+      }
+
+      setError(failure.message);
+
+      if (failure.code === "META_RATE_LIMIT") {
+        setCooldown(COOLDOWN_SECONDS);
+      }
     }
   }
 
@@ -168,6 +193,11 @@ export function EmbeddedSignup({
               <LoaderCircle className="animate-spin" aria-hidden="true" />
               Preparing…
             </>
+          ) : cooldown > 0 ? (
+            <>
+              <Clock aria-hidden="true" />
+              Try again in {countdown(cooldown)}
+            </>
           ) : (
             <>
               <FacebookMark className="size-4" />
@@ -196,6 +226,14 @@ export function EmbeddedSignup({
       ) : null}
     </div>
   );
+}
+
+/** `m:ss`, so the wait reads as a timer instead of a raw second count. */
+function countdown(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+
+  return `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
 /** Meta's mark; lucide dropped brand icons, and a generic plug reads worse here. */

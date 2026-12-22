@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BadRequestException } from "@nestjs/common";
+import { BadGatewayException, BadRequestException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 
 import type { AuthClaims } from "../auth/auth.types";
@@ -10,7 +10,11 @@ import type { PrismaService } from "../prisma/prisma.service";
 import type { WorkspacesService } from "../workspaces/workspaces.service";
 import type { CoexistenceStarter } from "./coexistence.starter";
 import type { EmbeddedSignupDto } from "./dto/embedded-signup.dto";
-import type { MetaGraph } from "./meta-graph";
+import {
+  MetaRequestError,
+  type MetaGraph,
+  type PhoneNumberDetails,
+} from "./meta-graph";
 import { WhatsAppService } from "./whatsapp.service";
 
 /**
@@ -25,9 +29,15 @@ function service(
   owned: string[],
   isOnBizApp = false,
   previous: Record<string, unknown> | null = null,
+  overrides: {
+    list?: () => Promise<string[]>;
+    phone?: (id: string) => Promise<PhoneNumberDetails>;
+    subscribe?: () => Promise<void>;
+  } = {},
 ) {
   const written: Record<string, unknown>[] = [];
   const started: { onBizApp: boolean }[] = [];
+  const calls = { list: 0, phone: [] as string[] };
 
   const prisma = {
     whatsAppAccount: {
@@ -68,15 +78,26 @@ function service(
 
   const meta = {
     exchangeCode: async () => "token-1",
-    listBusinessPhoneNumberIds: async () => owned,
-    getPhoneNumber: async () => ({
-      id: owned[0],
-      display_phone_number: "+91 98000 00000",
-      verified_name: "Dosa",
-      is_on_biz_app: isOnBizApp,
-    }),
+    listBusinessPhoneNumberIds: async () => {
+      calls.list += 1;
+      return overrides.list ? overrides.list() : owned;
+    },
+    getPhoneNumber: async (_version: string, id: string) => {
+      calls.phone.push(id);
+
+      if (overrides.phone) return overrides.phone(id);
+
+      return {
+        id,
+        display_phone_number: "+91 98000 00000",
+        verified_name: "Dosa",
+        is_on_biz_app: isOnBizApp,
+      };
+    },
     getBusinessAccount: async () => ({ id: "102290129340398", name: "Dosa" }),
-    ensureSubscribed: async () => undefined,
+    ensureSubscribed: async () => {
+      if (overrides.subscribe) await overrides.subscribe();
+    },
     debugToken: async () => ({ isValid: true, expiresAt: 1_800_000_000 }),
   } as unknown as MetaGraph;
 
@@ -107,6 +128,7 @@ function service(
     } as unknown as CoexistenceStarter),
     written,
     started,
+    calls,
   };
 }
 
@@ -114,6 +136,29 @@ const wabaOnly = {
   code: "0123456789abcdef",
   wabaId: "102290129340398",
 } as EmbeddedSignupDto;
+
+const fromDialog = {
+  code: "0123456789abcdef",
+  wabaId: "102290129340398",
+  phoneNumberId: "109800000000000",
+} as EmbeddedSignupDto;
+
+function throttledByMeta(): MetaRequestError {
+  return new MetaRequestError(400, {
+    message:
+      "(#80008) There have been too many calls to this WhatsApp Business account. Wait a bit and try again.",
+    type: "OAuthException",
+    code: 80008,
+  });
+}
+
+function isRateLimitReply(error: unknown): boolean {
+  assert.ok(error instanceof BadGatewayException);
+  const body = error.getResponse() as { code?: string; message?: string };
+  assert.equal(body.code, "META_RATE_LIMIT");
+  assert.match(String(body.message), /30 minutes/);
+  return true;
+}
 
 test("a finish that names only the account connects its one number", async () => {
   const { service: whatsapp, written } = service(["109800000000000"]);
@@ -219,4 +264,95 @@ test("rotating a live number's token leaves its sync stamps alone", async () => 
   assert.equal(written[0].disconnectedAt, null);
   assert.equal("historySyncAt" in written[0], false);
   assert.equal("stateSyncAt" in written[0], false);
+});
+
+test("a dialog that names the number never lists the account's numbers", async () => {
+  const { service: whatsapp, written, calls } = service(["109800000000000"]);
+
+  const result = await whatsapp.connectEmbedded(claims, fromDialog);
+
+  // #80008 throttles the WABA-level listing, so the one-click path must not
+  // depend on it when the dialog already returned the number.
+  assert.equal(calls.list, 0);
+  assert.deepEqual(calls.phone, ["109800000000000"]);
+  assert.equal(written[0].phoneNumberId, "109800000000000");
+  assert.match(result.summary, /Connected/);
+});
+
+test("a number Meta will not describe is refused before anything is written", async () => {
+  const { service: whatsapp, written } = service(
+    ["109800000000000"],
+    false,
+    null,
+    {
+      phone: async () => {
+        throw new MetaRequestError(400, {
+          message: "(#100) Unsupported get request.",
+          code: 100,
+        });
+      },
+    },
+  );
+
+  await assert.rejects(
+    () => whatsapp.connectEmbedded(claims, fromDialog),
+    BadGatewayException,
+  );
+
+  assert.equal(written.length, 0);
+});
+
+test("a throttled listing tells the customer to wait, not retry", async () => {
+  const { service: whatsapp, written } = service([], false, null, {
+    list: async () => {
+      throw throttledByMeta();
+    },
+  });
+
+  await assert.rejects(
+    () => whatsapp.connectEmbedded(claims, wabaOnly),
+    isRateLimitReply,
+  );
+
+  assert.equal(written.length, 0);
+});
+
+test("a throttled number read is reported as a rate limit too", async () => {
+  const { service: whatsapp, written } = service(
+    ["109800000000000"],
+    false,
+    null,
+    {
+      phone: async () => {
+        throw throttledByMeta();
+      },
+    },
+  );
+
+  await assert.rejects(
+    () => whatsapp.connectEmbedded(claims, fromDialog),
+    isRateLimitReply,
+  );
+
+  assert.equal(written.length, 0);
+});
+
+test("a throttled subscription is reported as a rate limit too", async () => {
+  const { service: whatsapp, written } = service(
+    ["109800000000000"],
+    false,
+    null,
+    {
+      subscribe: async () => {
+        throw throttledByMeta();
+      },
+    },
+  );
+
+  await assert.rejects(
+    () => whatsapp.connectEmbedded(claims, fromDialog),
+    isRateLimitReply,
+  );
+
+  assert.equal(written.length, 0);
 });

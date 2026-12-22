@@ -106,15 +106,6 @@ function WorkspaceChrome({
           : "lg:grid lg:grid-cols-[19.5rem_minmax(0,1fr)]",
       )}
     >
-      {/* Subtle bright ambient wash behind the white-transparent canvas */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-      >
-        <div className="absolute -top-40 right-1/4 size-[36rem] rounded-full bg-sky-100/60 blur-3xl" />
-        <div className="absolute -bottom-48 right-10 size-[32rem] rounded-full bg-indigo-50/70 blur-3xl" />
-      </div>
-
       <Suspense fallback={null}>
         <EmbedBridge />
       </Suspense>
@@ -305,7 +296,7 @@ function AuroraSidebarSurface({
               onClick={onToggleCollapse}
               aria-label="Collapse sidebar"
               title="Collapse sidebar"
-              className="grid size-7 shrink-0 place-items-center rounded-full bg-white/12 text-white/80 ring-1 ring-white/18 transition hover:bg-orange-500/85 hover:text-white hover:ring-orange-400"
+              className="grid size-7 shrink-0 place-items-center rounded-full bg-white/15 text-white/85 ring-1 ring-white/20 transition hover:bg-[#fdba74] hover:text-slate-950 hover:ring-orange-200"
             >
               <ChevronLeft className="size-3.5" />
             </button>
@@ -341,7 +332,7 @@ function AuroraSidebarSurface({
           <div className="aurora-pro-card flex items-center gap-2.5 rounded-full p-1.5 pr-2">
             <span
               aria-hidden="true"
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-orange-500/18 text-orange-400 ring-1 ring-orange-400/40"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-orange-300/20 text-orange-200 ring-1 ring-orange-200/45"
             >
               <Crown className="size-4" />
             </span>
@@ -349,14 +340,14 @@ function AuroraSidebarSurface({
               <p className="truncate text-[12px] font-semibold text-white">
                 Go Pro
               </p>
-              <p className="truncate text-[10.5px] text-white/50">
+              <p className="truncate text-[10.5px] text-white/60">
                 Manage plan
               </p>
             </div>
             <Link
               href="/workspace/billing"
               onClick={onNavigate}
-              className="shrink-0 rounded-full bg-linear-to-r from-[#fb923c] via-[#f97316] to-[#ea580c] px-3 py-1.5 text-[11.5px] font-semibold text-white shadow-[0_6px_14px_-6px_rgba(249,115,22,0.8)] transition hover:brightness-110"
+              className="shrink-0 rounded-full bg-linear-to-r from-[#fed7aa] via-[#fdba74] to-[#fb923c] px-3 py-1.5 text-[11.5px] font-semibold text-slate-950 shadow-[0_6px_14px_-6px_rgba(251,146,60,0.6)] transition hover:brightness-105"
             >
               Upgrade
             </Link>
@@ -425,7 +416,7 @@ function WhiteActionRail({
           onClick={onNavigate}
           title="Campaigns"
           aria-label="Open campaigns"
-          className="grid size-9 place-items-center rounded-[13px] bg-linear-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_8px_18px_-6px_rgba(249,115,22,0.75)] transition hover:brightness-110"
+          className="grid size-9 place-items-center rounded-[13px] bg-linear-to-b from-[#fdba74] to-[#fb923c] text-slate-950 shadow-[0_8px_18px_-6px_rgba(251,146,60,0.55)] transition hover:brightness-105"
         >
           <FolderPlus className="size-4" aria-hidden="true" />
         </Link>
@@ -504,7 +495,7 @@ function UserAvatarBadge({ user }: { user: SessionUser | null }) {
       {initials || "U"}
       <span
         aria-hidden="true"
-        className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0b0e16]"
+        className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-[#3763c2]"
       />
     </span>
   );

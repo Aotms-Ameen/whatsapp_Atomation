@@ -12,14 +12,10 @@ import {
   Clock,
   FileText,
   Inbox,
-  Megaphone,
   MousePointerClick,
-  QrCode,
-  RefreshCw,
   Send,
   Sparkles,
   Target,
-  Upload,
   Wallet,
 } from "lucide-react";
 
@@ -38,7 +34,7 @@ import { money } from "./spend-card";
 
 const DONUT_COLORS = [
   "#2563eb", // Cobalt
-  "#f97316", // Brand Orange (10% accent)
+  "#fb923c", // Light Orange (10% accent)
   "#10b981", // Emerald
   "#8b5cf6", // Violet
   "#06b6d4", // Cyan
@@ -66,52 +62,8 @@ export function OverviewAnalyticsSections({
   }
 
   return (
-    <div className="space-y-5 px-5 pb-6 lg:px-7">
-      {/* 1. Quick Actions Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/75 px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/workspace/campaigns"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-linear-to-r from-[#f97316] to-[#ea580c] px-3.5 text-[12px] font-semibold text-white shadow-[0_6px_14px_-6px_rgba(249,115,22,0.7)] transition hover:brightness-110"
-          >
-            <Megaphone className="size-3.5" />
-            New Campaign
-          </Link>
-          <Link
-            href="/workspace/contacts"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
-          >
-            <Upload className="size-3.5" />
-            Import Contacts
-          </Link>
-          <Link
-            href="/workspace/qr-codes"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
-          >
-            <QrCode className="size-3.5" />
-            Create QR Code
-          </Link>
-          <Link
-            href="/workspace/chatbot"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[12px] font-medium text-slate-700 transition hover:border-blue-300 hover:text-blue-700"
-          >
-            <Bot className="size-3.5" />
-            Bot Flows
-          </Link>
-        </div>
-
-        <button
-          type="button"
-          onClick={onSync}
-          disabled={syncing}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-[12px] font-semibold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-60"
-        >
-          <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
-          {syncing ? "Syncing Meta…" : "Sync Meta Data"}
-        </button>
-      </div>
-
-      {/* 2. Interactive Visual WhatsApp Automation Flowchart */}
+    <div className="space-y-5">
+      {/* 1. Interactive Visual WhatsApp Automation Flowchart */}
       <AutomationFlowchartCard
         overview={overview}
         report={report}
@@ -201,7 +153,7 @@ function AutomationFlowchartCard({
       metric: `${templatesCount} active`,
       href: "/workspace/templates",
       icon: FileText,
-      accent: "bg-orange-50 text-orange-600 ring-orange-200",
+      accent: "bg-orange-50/90 text-orange-500 ring-orange-200/70",
     },
     {
       step: "04",
@@ -222,7 +174,7 @@ function AutomationFlowchartCard({
   ];
 
   return (
-    <div className="rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-4 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)] sm:p-5">
+    <div className="dash-glass-card rounded-[1.5rem] p-4 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-[15px] font-semibold text-slate-900">
@@ -232,7 +184,7 @@ function AutomationFlowchartCard({
             Click any stage to jump straight into that module
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1 text-[11px] font-semibold text-orange-600 ring-1 ring-orange-200/80">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50/90 px-3 py-1 text-[11px] font-semibold text-orange-500 ring-1 ring-orange-200/70">
           <Sparkles className="size-3" />
           End-to-End Flow
         </span>
@@ -245,7 +197,7 @@ function AutomationFlowchartCard({
             <div key={node.step} className="relative flex items-center">
               <Link
                 href={node.href}
-                className="group flex w-full flex-col gap-2.5 rounded-2xl border border-slate-200/85 bg-slate-50/70 p-3.5 transition hover:-translate-y-0.5 hover:border-blue-300 hover:bg-white hover:shadow-md"
+                className="dash-glass-btn group flex w-full flex-col gap-2.5 rounded-2xl p-3.5 transition-all duration-200 hover:-translate-y-1 hover:bg-white/95 active:scale-[0.98]"
               >
                 <div className="flex items-center justify-between">
                   <span
@@ -327,13 +279,13 @@ function MessageFunnelCard({
       label: "Link Clicks",
       value: clicked,
       pct: sent > 0 ? Math.round((clicked / base) * 100) : 0,
-      color: "from-[#ea580c] to-[#fb923c]",
+      color: "from-[#fdba74] to-[#fb923c]",
       icon: MousePointerClick,
     },
   ];
 
   return (
-    <div className="rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card rounded-[1.5rem] p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -426,7 +378,7 @@ function HourlyFlowChartCard({ hours }: { hours: AnalyticsHour[] }) {
   const active = hoveredIdx !== null ? buckets[hoveredIdx] : null;
 
   return (
-    <div className="flex flex-col justify-between rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card flex flex-col justify-between rounded-[1.5rem] p-5">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -537,7 +489,7 @@ function DailyTrendChartCard({
   const active = hoverIdx !== null ? coords[hoverIdx] : null;
 
   return (
-    <div className="flex h-full flex-col justify-between rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card flex h-full flex-col justify-between rounded-[1.5rem] p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -659,7 +611,7 @@ function SpendDonutCard({
   }, [pricing, base, circumference]);
 
   return (
-    <div className="flex h-full flex-col justify-between rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card flex h-full flex-col justify-between rounded-[1.5rem] p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -756,7 +708,7 @@ function TopTemplatesCard({
   );
 
   return (
-    <div className="flex h-full flex-col rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card flex h-full flex-col rounded-[1.5rem] p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -843,7 +795,7 @@ function UrgentFollowUpsCard({ tasks }: { tasks: FollowUpTask[] }) {
   );
 
   return (
-    <div className="flex h-full flex-col rounded-[1.5rem] border border-slate-200/80 bg-white/90 p-5 shadow-[0_6px_24px_-14px_rgba(15,23,42,0.12)]">
+    <div className="dash-glass-card flex h-full flex-col rounded-[1.5rem] p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-slate-900">
@@ -930,8 +882,7 @@ function dayLabel(iso: string): string {
 /** Matching shimmer skeleton shown during lazy chunk load or initial API fetch. */
 export function AnalyticsSectionsSkeleton() {
   return (
-    <div aria-hidden="true" className="space-y-5 px-5 pb-6 lg:px-7">
-      <div className="h-12 animate-pulse rounded-2xl border border-slate-200/70 bg-slate-100/80" />
+    <div aria-hidden="true" className="space-y-5">
       <div className="rounded-[1.5rem] border border-slate-200/70 bg-white/90 p-5">
         <div className="mb-4 h-4 w-56 animate-pulse rounded bg-slate-200/80" />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
