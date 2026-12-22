@@ -13,42 +13,35 @@ import {
   AlertCircle, 
   Upload, 
   FileSpreadsheet, 
-  Send,
   User,
   Check,
   Activity,
-  Filter,
   Tag,
-  Shield,
   Download,
+  HelpCircle,
   ChevronLeft,
   ChevronRight,
   Pencil
 } from 'lucide-react';
 import { MessageCircle as WhatsApp, LoaderCircle as AotmsSpinner } from 'lucide-react';
 import { CRM_API_URL, storedCrmToken } from '@/lib/auth/crm-staff';
-function parseCsv(input) {
-  const rows = [];
-  let quoted = false, value = '', row = [];
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i];
-    if (ch === '"') {
-      if (quoted && input[i+1] === '"') { value += '"'; i++; }
-      else quoted = !quoted;
-    } else if (!quoted && (ch === ',' || ch === '\n' || ch === '\r')) {
-      row.push(value);
-      value = '';
-      if (ch !== ',') {
-        if (row.some(Boolean)) rows.push(row);
-        row = [];
-        if (ch === '\r' && input[i+1] === '\n') i++;
-      }
-    } else value += ch;
-  }
-  if (quoted) throw new Error('Unclosed quote');
-  if (row.length || value) rows.push([...row, value]);
-  return rows;
-}
+import ContactsTour from './contacts-tour';
+import {
+  parseCsv,
+  normalizePhoneInput,
+  validatePhone,
+  validateEmail,
+  parseContactRows,
+  filterContacts,
+  toCsv,
+  toggleSelection,
+  setPageSelected,
+  pruneSelection,
+  isAllSelected,
+  isSomeSelected,
+} from './contacts-logic';
+
+const TOUR_SEEN_KEY = 'aotms_contacts_tour_seen_v1';
 
 
 export default function Contacts() {
@@ -69,12 +62,18 @@ export default function Contacts() {
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState(null);
 
+  // Bulk selection (saved directory only) & guided tour
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const selectAllRef = useRef(null);
+
   // Form State (All Required Fields)
   const [formData, setFormData] = useState({
     name: '',
     phone: '',
     email: '',
-    identity: 'General'
+    identity: 'Client'
   });
 
   const [editFormData, setEditFormData] = useState({
@@ -87,6 +86,8 @@ export default function Contacts() {
 
   const [phoneError, setPhoneError] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [editPhoneError, setEditPhoneError] = useState('');
+  const [editEmailError, setEditEmailError] = useState('');
 
   const handleOpenEditModal = (contact) => {
     setEditingContact(contact);
@@ -99,12 +100,29 @@ export default function Contacts() {
     });
     setPhoneError('');
     setEmailError('');
+    setEditPhoneError('');
+    setEditEmailError('');
     setShowEditModal(true);
   };
 
   const handleUpdateContactSubmit = async (e) => {
     e.preventDefault();
     if (!editingContact) return;
+
+    const phone = normalizePhoneInput(editFormData.phone);
+    const phoneMsg = validatePhone(phone);
+    if (phoneMsg) {
+      setEditPhoneError(phoneMsg);
+      showToastMsg(phoneMsg, "error");
+      return;
+    }
+    const email = editFormData.email.trim();
+    const emailMsg = email ? validateEmail(email) : '';
+    if (emailMsg) {
+      setEditEmailError(emailMsg);
+      showToastMsg(emailMsg, "error");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -117,8 +135,8 @@ export default function Contacts() {
         },
         body: JSON.stringify({
           name: editFormData.name.trim(),
-          phone: editFormData.phone.trim(),
-          email: editFormData.email.trim(),
+          phone,
+          email,
           identity: editFormData.identity.trim(),
           segment: editFormData.segment
         })
@@ -171,8 +189,13 @@ export default function Contacts() {
           id: String(c._id || c.id || c.phone || `contact_${index}`)
         }));
         setContacts(mapped);
+        setSelectedIds((prev) => {
+          const next = pruneSelection(prev, mapped.map((contact) => contact.id));
+          return next.size === prev.size ? prev : next;
+        });
       } else {
         setContacts([]);
+        setSelectedIds((prev) => (prev.size ? new Set() : prev));
       }
     } catch (err) {
       console.error("Failed to fetch contacts:", err);
@@ -186,49 +209,40 @@ export default function Contacts() {
     fetchContacts();
   }, []);
 
+  // First visit: open the guided tour once the initial load settles.
+  useEffect(() => {
+    if (loading) return undefined;
+    try {
+      if (window.localStorage.getItem(TOUR_SEEN_KEY)) return undefined;
+    } catch {
+      return undefined;
+    }
+    const timer = setTimeout(() => setTourOpen(true), 350);
+    return () => clearTimeout(timer);
+  }, [loading]);
+
+  const closeTour = () => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(TOUR_SEEN_KEY, '1');
+    } catch {
+      // Storage can be off (private mode); the tour still closes for this visit.
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // STRICT 10-DIGIT MOBILE & EMAIL VALIDATION
   // ---------------------------------------------------------------------------
   const handlePhoneChange = (e) => {
-    const raw = e.target.value;
-    // Strip all non-digit characters
-    let digits = raw.replace(/\D/g, '');
-    
-    // If starting with country code 91 and > 10 digits, strip leading 91
-    if (digits.startsWith('91') && digits.length > 10) {
-      digits = digits.slice(2);
-    }
-
-    // STRICT MAX 10 DIGITS — Reject any 11th digit from even being entered or displayed!
-    const clean10 = digits.slice(0, 10);
-
+    const clean10 = normalizePhoneInput(e.target.value);
     setFormData(prev => ({ ...prev, phone: clean10 }));
-
-    if (!clean10) {
-      setPhoneError('Mobile number is required (10 digits).');
-    } else if (clean10.length !== 10) {
-      setPhoneError(`Exactly 10 digits required (${clean10.length}/10 entered).`);
-    } else if (!['6', '7', '8', '9'].includes(clean10[0])) {
-      setPhoneError('Indian mobile numbers must start with 6, 7, 8, or 9.');
-    } else {
-      setPhoneError('');
-    }
+    setPhoneError(validatePhone(clean10));
   };
 
   const handleEmailChange = (e) => {
     const val = e.target.value;
     setFormData(prev => ({ ...prev, email: val }));
-
-    if (!val || !val.trim()) {
-      setEmailError('Email address is required.');
-    } else {
-      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-      if (!emailRegex.test(val.trim())) {
-        setEmailError('Enter a valid email address (e.g., name@domain.com).');
-      } else {
-        setEmailError('');
-      }
-    }
+    setEmailError(validateEmail(val));
   };
 
   // ---------------------------------------------------------------------------
@@ -251,6 +265,7 @@ export default function Contacts() {
   const handleExcelFileUploaded = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!/\.csv$/i.test(file.name)) return showToastMsg("Choose a CSV file.", "error");
 
     setExcelPreviewData([]);
     setExcelFileName(file.name);
@@ -261,7 +276,6 @@ export default function Contacts() {
         parseExcelOrCSVBuffer(buffer, file.name);
       }
     };
-    if (!/\.csv$/i.test(file.name)) return showToastMsg("Choose a CSV file.", "error");
     reader.readAsArrayBuffer(file);
   };
 
@@ -274,51 +288,7 @@ export default function Contacts() {
         return;
       }
 
-      // Find the header row (first row containing recognized column names or text)
-      let headerRowIdx = 0;
-      for (let i = 0; i < Math.min(10, rawRows.length); i++) {
-        const rowStr = rawRows[i].map(c => String(c)).join(' ').toLowerCase();
-        if (rowStr.includes('name') || rowStr.includes('party') || rowStr.includes('phone') || rowStr.includes('mobile') || rowStr.includes('ledger') || rowStr.includes('contact')) {
-          headerRowIdx = i;
-          break;
-        }
-      }
-
-      const headers = rawRows[headerRowIdx].map(h => String(h).trim());
-      const headerLower = headers.map(h => h.toLowerCase());
-
-      // Flexibly detect column indices for Name, Phone, Email, Identity
-      let nameIdx = headerLower.findIndex(h => h.includes('name') || h.includes('party') || h.includes('ledger') || h.includes('customer') || h.includes('client') || h.includes('contact'));
-      let phoneIdx = headerLower.findIndex(h => h.includes('phone') || h.includes('mobile') || h.includes('contact no') || h.includes('whatsapp') || h.includes('cell') || h.includes('num') || h.includes('number'));
-      let emailIdx = headerLower.findIndex(h => h.includes('email') || h.includes('mail'));
-      let identityIdx = headerLower.findIndex(h => h.includes('identity') || h.includes('group') || h.includes('category') || h.includes('type') || h.includes('role') || h.includes('status'));
-
-      // Smart Fallbacks if headers were not explicitly matched by string search
-      if (nameIdx === -1) nameIdx = 0;
-      if (phoneIdx === -1) phoneIdx = headers.length > 1 ? 1 : 0;
-      if (emailIdx === -1) emailIdx = headers.length > 2 ? 2 : -1;
-      if (identityIdx === -1) identityIdx = headers.length > 3 ? 3 : -1;
-
-      const parsed = [];
-      for (let i = headerRowIdx + 1; i < rawRows.length; i++) {
-        const row = rawRows[i];
-        if (!row || row.length === 0) continue;
-
-        const rawName = String(row[nameIdx] !== undefined ? row[nameIdx] : '').trim();
-        const rawPhone = String(row[phoneIdx] !== undefined ? row[phoneIdx] : '').trim();
-        const rawEmail = emailIdx !== -1 && row[emailIdx] !== undefined ? String(row[emailIdx]).trim() : '';
-        const rawIdentity = identityIdx !== -1 && row[identityIdx] !== undefined ? String(row[identityIdx]).trim() : 'Client';
-
-        if (!rawName && !rawPhone) continue; // Skip completely blank rows
-
-        const formattedPhone = rawPhone;
-        parsed.push({
-          name: rawName || `Contact ${i}`,
-          phone: formattedPhone,
-          email: rawEmail || '',
-          identity: rawIdentity || 'Client'
-        });
-      }
+      const parsed = parseContactRows(rawRows);
 
       if (parsed.length === 0) {
         showToastMsg("No valid contact rows could be parsed from the file.", "error");
@@ -359,7 +329,9 @@ export default function Contacts() {
         setExcelFileName('');
         setUploadName('');
         setSelectedIdentity(result.campaignKey);
+        setSelectedIds(new Set());
         setSearchQuery('');
+        setCurrentPage(1);
         await fetchContacts();
       } else {
         throw new Error(result.message || result.detail || "Failed to import campaign.");
@@ -443,32 +415,88 @@ export default function Contacts() {
   const campaigns = campaignData?.campaigns || [];
   const visible = selectedIdentity === null ? contacts :
     (campaignData?.leads || []).filter(row => selectedIdentity && row.campaignKey === selectedIdentity);
-  const filteredContacts = visible.filter(c => {
-    const contactIdentity = c.identity || 'General';
-    const query = searchQuery.toLowerCase();
-    const matchesSearch = 
-      (c.name || '').toLowerCase().includes(query) ||
-      (c.phone || '').toLowerCase().includes(query) ||
-      (c.email || '').toLowerCase().includes(query) ||
-      contactIdentity.toLowerCase().includes(query);
-
-    return matchesSearch;
-  });
+  const filteredContacts = filterContacts(visible, searchQuery);
 
   // Pagination State: 12 contacts per page (4-column grid)
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 12;
 
-  // Reset to page 1 on filter or search change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedIdentity]);
-
   const totalPages = Math.ceil(filteredContacts.length / ITEMS_PER_PAGE) || 1;
+  const page = Math.min(currentPage, totalPages);
   const paginatedContacts = filteredContacts.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (page - 1) * ITEMS_PER_PAGE,
+    page * ITEMS_PER_PAGE
   );
+
+  const pageIds = paginatedContacts.map((contact) => contact.id);
+  const allOnPageSelected = isAllSelected(selectedIds, pageIds);
+  const someOnPageSelected = isSomeSelected(selectedIds, pageIds);
+
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = someOnPageSelected;
+  }, [someOnPageSelected]);
+
+  const handleToggleContact = (id) => {
+    setSelectedIds((prev) => toggleSelection(prev, id));
+  };
+
+  const handleSelectPage = (checked) => {
+    setSelectedIds((prev) => setPageSelected(prev, pageIds, checked));
+  };
+
+  const handleExportSelected = () => {
+    const rows = contacts.filter((contact) => selectedIds.has(contact.id));
+    if (rows.length === 0) return;
+    const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'contacts_selected.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToastMsg(`Exported ${rows.length} contact(s) to CSV.`, 'success');
+  };
+
+  const executeBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    setBulkDeleting(true);
+    const token = storedCrmToken();
+    const failed = [];
+    let deleted = 0;
+
+    for (const id of ids) {
+      const contact = contacts.find((item) => item.id === id);
+      try {
+        const res = await fetch(`${CRM_API_URL}/contacts/${contact?._id || id}`, {
+          method: 'DELETE',
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        const result = await res.json().catch(() => ({}));
+        if (res.ok && result.success) deleted += 1;
+        else failed.push(id);
+      } catch {
+        failed.push(id);
+      }
+    }
+
+    setSelectedIds(new Set(failed));
+    setBulkDeleting(false);
+    if (failed.length > 0) {
+      showToastMsg(`Deleted ${deleted} contact(s); ${failed.length} failed.`, 'error');
+    } else {
+      showToastMsg(`Deleted ${deleted} contact(s) successfully.`, 'success');
+    }
+    await fetchContacts();
+  };
+
+  function handleBulkDelete() {
+    if (bulkDeleting || selectedIds.size === 0) return;
+    if (window.confirm(`Delete ${selectedIds.size} selected contact(s)? This cannot be undone.`)) {
+      executeBulkDelete();
+    }
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-6 py-4 space-y-4 w-full animate-in fade-in duration-150">
@@ -509,7 +537,7 @@ export default function Contacts() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center gap-2 flex-wrap sm:justify-end" data-tour="header-actions">
           {/* Download Template Button */}
           <button
             type="button"
@@ -545,11 +573,22 @@ export default function Contacts() {
             <Plus className="w-3.5 h-3.5" />
             <span>Add Contact</span>
           </button>
+
+          {/* Guided Tour Trigger */}
+          <button
+            type="button"
+            onClick={() => setTourOpen(true)}
+            className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-600 font-normal text-xs flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 shadow-2xs"
+            title="Show the guided tour"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-sky-600" />
+            <span>Tour</span>
+          </button>
         </div>
       </div>
 
       {/* Search & Identity Filter Toolbar */}
-      <div className="bg-white rounded-xl p-3 sm:p-3.5 border border-slate-200/90 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="bg-white rounded-xl p-3 sm:p-3.5 border border-slate-200/90 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3" data-tour="filters">
         
         {/* Search Input */}
         <div className="relative w-full md:w-72">
@@ -558,11 +597,11 @@ export default function Contacts() {
             type="text"
             placeholder="Search name, phone, email, identity..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
             className="w-full pl-9 pr-7 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 font-normal placeholder-slate-400 focus:outline-none focus:bg-white focus:border-sky-500"
           />
           {searchQuery && (
-            <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+            <button onClick={() => { setSearchQuery(''); setCurrentPage(1); }} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
@@ -572,11 +611,11 @@ export default function Contacts() {
         <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
           <Tag className="w-3 h-3 text-slate-400" />
           <select aria-label="Contact audience" className="max-w-[260px] rounded-lg border p-2 text-xs"
-            value={selectedIdentity || ''} onChange={e => setSelectedIdentity(e.target.value)}>
+            value={selectedIdentity || ''} onChange={e => { setSelectedIdentity(e.target.value); setSelectedIds(new Set()); setCurrentPage(1); }}>
                   <option value="">Choose a campaign</option>
                   {campaigns.map(c => <option key={c.key} value={c.key}>{c.source} · {c.name} ({c.count})</option>)}
           </select>
-          <button type="button" className="text-xs underline" onClick={() => { setSelectedIdentity(null); fetchContacts(true); }}>{selectedIdentity === null ? 'Viewing saved directory' : 'Saved directory'}</button>
+          <button type="button" className="text-xs underline" onClick={() => { setSelectedIdentity(null); setSelectedIds(new Set()); setCurrentPage(1); fetchContacts(true); }}>{selectedIdentity === null ? 'Viewing saved directory' : 'Saved directory'}</button>
           {!refreshing && !campaignData && <span role="alert">Campaign data unavailable</span>}
         </div>
 
@@ -626,8 +665,56 @@ export default function Contacts() {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-            {paginatedContacts.map((contact) => {
+          {/* Bulk selection bar (saved directory only) */}
+          {selectedIdentity === null && paginatedContacts.length > 0 && (
+            <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none py-1">
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  checked={allOnPageSelected}
+                  onChange={(e) => handleSelectPage(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 accent-sky-600 cursor-pointer"
+                />
+                <span>Select page ({pageIds.length})</span>
+              </label>
+              {selectedIds.size > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-medium text-slate-700">{selectedIds.size} selected</span>
+                  <button
+                    type="button"
+                    onClick={handleExportSelected}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-normal flex items-center gap-1 cursor-pointer"
+                    title="Download selected contacts as CSV"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkDelete}
+                    disabled={bulkDeleting}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-normal flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {bulkDeleting ? <AotmsSpinner size={12} /> : <Trash2 className="w-3.5 h-3.5" />}
+                    <span>{bulkDeleting ? 'Deleting...' : 'Delete selected'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set())}
+                    className="px-2 py-1.5 rounded-lg text-slate-500 hover:text-slate-700 text-xs font-normal cursor-pointer underline underline-offset-2"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-slate-400 font-normal">Select contacts to export or delete in bulk</span>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5" data-tour="grid">
+            {paginatedContacts.map((contact, index) => {
               const cleanPhone = (contact.phone || '').replace(/[^0-9]/g, '');
               const initials = contact.name ? contact.name.charAt(0).toUpperCase() : 'C';
 
@@ -638,8 +725,8 @@ export default function Contacts() {
                 >
                   <div className="space-y-2.5">
                     
-                    {/* Initials Avatar, Identity Tag */}
-                    <div className="flex items-start justify-between">
+                    {/* Initials Avatar, Identity Tag, Bulk Select */}
+                    <div className="flex items-start justify-between gap-2">
                       <div className="relative w-9 h-9 rounded-xl bg-gradient-to-tr from-sky-500 to-indigo-500 p-[1.5px] shadow-2xs group-hover:scale-105 transition-transform">
                         <div className="w-full h-full rounded-[10px] bg-white flex items-center justify-center text-sm font-semibold text-slate-800">
                           {initials}
@@ -647,9 +734,22 @@ export default function Contacts() {
                         <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white bg-emerald-500" />
                       </div>
 
-                      <span className="px-2 py-0.5 rounded-md font-normal text-[10px] font-mono border bg-sky-50 text-sky-700 border-sky-200">
-                        🏷️ {contact.identity || 'General'}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md font-normal text-[10px] font-mono border bg-sky-50 text-sky-700 border-sky-200 truncate max-w-[120px]">
+                          🏷️ {contact.identity || 'General'}
+                        </span>
+                        {selectedIdentity === null && (
+                          <label className="p-1 -m-1 flex items-center cursor-pointer" title={`Select ${contact.name}`}>
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(contact.id)}
+                              onChange={() => handleToggleContact(contact.id)}
+                              aria-label={`Select ${contact.name}`}
+                              className="w-4 h-4 rounded border-slate-300 accent-sky-600 cursor-pointer"
+                            />
+                          </label>
+                        )}
+                      </div>
                     </div>
 
                     {/* Contact Name */}
@@ -685,7 +785,7 @@ export default function Contacts() {
                   </div>
 
                   {selectedIdentity === null && (
-                  <div className="pt-2 flex items-center justify-between gap-1.5 border-t border-slate-100">
+                  <div className="pt-2 flex items-center justify-between gap-1.5 border-t border-slate-100" data-tour={index === 0 ? 'card-actions' : undefined}>
                     <button
                       type="button"
                       onClick={() => handleOpenEditModal(contact)}
@@ -734,16 +834,16 @@ export default function Contacts() {
 
           {/* Pagination Footer Controls */}
           {filteredContacts.length > 0 && (
-            <div className="flex flex-col sm:flex-row items-center justify-between p-3.5 bg-white border border-slate-200/90 rounded-xl shadow-2xs gap-3">
+            <div className="flex flex-col sm:flex-row items-center justify-between p-3.5 bg-white border border-slate-200/90 rounded-xl shadow-2xs gap-3" data-tour="pagination">
               <div className="text-xs font-normal text-slate-500">
-                Showing <span className="text-slate-800 font-medium">{paginatedContacts.length > 0 ? (currentPage - 1) * ITEMS_PER_PAGE + 1 : 0}</span> to <span className="text-slate-800 font-medium">{Math.min(currentPage * ITEMS_PER_PAGE, filteredContacts.length)}</span> of <span className="text-slate-800 font-medium">{filteredContacts.length}</span> contacts
+                Showing <span className="text-slate-800 font-medium">{paginatedContacts.length > 0 ? (page - 1) * ITEMS_PER_PAGE + 1 : 0}</span> to <span className="text-slate-800 font-medium">{Math.min(page * ITEMS_PER_PAGE, filteredContacts.length)}</span> of <span className="text-slate-800 font-medium">{filteredContacts.length}</span> contacts
               </div>
 
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setCurrentPage(p => Math.max(p - 1, 1))}
-                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(Math.max(page - 1, 1))}
+                  disabled={page === 1}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-normal text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors flex items-center gap-1"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -751,13 +851,13 @@ export default function Contacts() {
                 </button>
 
                 <span className="px-2.5 py-1 text-xs font-normal text-slate-700 bg-slate-100 rounded-md font-mono">
-                  Page {currentPage} of {totalPages}
+                  Page {page} of {totalPages}
                 </span>
 
                 <button
                   type="button"
-                  onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))}
-                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage(Math.min(page + 1, totalPages))}
+                  disabled={page >= totalPages}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-normal text-slate-600 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors flex items-center gap-1"
                 >
                   <span>Next</span>
@@ -1004,12 +1104,21 @@ export default function Contacts() {
                     maxLength={10}
                     value={editFormData.phone}
                     onChange={(e) => {
-                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      const digits = normalizePhoneInput(e.target.value);
                       setEditFormData({ ...editFormData, phone: digits });
+                      setEditPhoneError(validatePhone(digits));
                     }}
-                    className="w-full pl-11 pr-3 py-2 rounded-lg border border-slate-200 text-xs font-normal font-mono text-slate-900 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
+                    className={`w-full pl-11 pr-3 py-2 rounded-lg border text-xs font-normal font-mono text-slate-900 bg-slate-50 focus:bg-white focus:outline-none ${
+                      editPhoneError ? 'border-rose-500 focus:border-rose-500' : 'border-slate-200 focus:border-sky-500'
+                    }`}
                   />
                 </div>
+                {editPhoneError && (
+                  <p className="text-[11px] text-rose-600 font-normal mt-1 flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" />
+                    <span>{editPhoneError}</span>
+                  </p>
+                )}
               </div>
 
               {/* Email */}
@@ -1018,9 +1127,18 @@ export default function Contacts() {
                 <input
                   type="email"
                   value={editFormData.email}
-                  onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-normal text-slate-900 bg-slate-50 focus:bg-white focus:outline-none focus:border-sky-500"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditFormData({ ...editFormData, email: val });
+                    setEditEmailError(val.trim() ? validateEmail(val) : '');
+                  }}
+                  className={`w-full px-3 py-2 rounded-lg border text-xs font-normal text-slate-900 bg-slate-50 focus:bg-white focus:outline-none ${
+                    editEmailError ? 'border-rose-500 focus:border-rose-500' : 'border-slate-200 focus:border-sky-500'
+                  }`}
                 />
+                {editEmailError && (
+                  <p className="text-[11px] text-rose-600 font-normal mt-1">{editEmailError}</p>
+                )}
               </div>
 
               {/* Identity */}
@@ -1062,7 +1180,7 @@ export default function Contacts() {
 
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || !!editPhoneError || !!editEmailError}
                   className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-medium text-xs shadow-2xs cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : 'Save Changes'}
@@ -1197,6 +1315,7 @@ export default function Contacts() {
         </div>
       )}
 
+      {tourOpen && <ContactsTour onClose={closeTour} />}
 
     </div>
   );

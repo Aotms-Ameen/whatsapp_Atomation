@@ -753,6 +753,112 @@
     inset 0 1px 0 #ffffff;
 }
 
+/**
+ * Aurora dark-glass sidebar shell: luminous cobalt top wash fading into deep
+ * midnight navy and obsidian, paired with a connected white vertical rail.
+ */
+@utility aurora-sidebar-shell {
+  background:
+    radial-gradient(
+      135% 46% at 28% 0%,
+      rgba(128, 179, 255, 0.54) 0%,
+      rgba(56, 102, 198, 0.3) 34%,
+      transparent 68%
+    ),
+    linear-gradient(
+      180deg,
+      #3459a3 0%,
+      #1e3361 22%,
+      #121b2e 48%,
+      #0c1018 76%,
+      #080a0f 100%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    18px 0 46px -24px rgba(10, 16, 32, 0.6);
+}
+
+@utility aurora-nav-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 0 0 1px rgba(255, 255, 255, 0.07);
+}
+
+@utility aurora-nav-pill-hover {
+  background: linear-gradient(
+    180deg,
+    rgba(166, 204, 255, 0.38) 0%,
+    rgba(104, 150, 232, 0.22) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.24),
+    0 10px 22px -12px rgba(74, 134, 245, 0.6);
+}
+
+@utility aurora-search-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+@utility aurora-pro-card {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+.aurora-nav-active {
+  position: relative;
+  background-color: #ffffff;
+  color: #0f172a;
+  box-shadow: -8px 8px 22px -12px rgba(0, 0, 0, 0.45);
+}
+
+.aurora-nav-active::before,
+.aurora-nav-active::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.aurora-nav-active::before {
+  top: -16px;
+  background: radial-gradient(circle at 0 0, transparent 15.5px, #ffffff 16px);
+}
+
+.aurora-nav-active::after {
+  bottom: -16px;
+  background: radial-gradient(circle at 0 100%, transparent 15.5px, #ffffff 16px);
+}
+
+.aurora-scrollbar {
+  scrollbar-width: none;
+}
+
+.aurora-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes accordion-down {
   from {
     height: 0;

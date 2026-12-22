@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 
 import {
   Collapsible,
@@ -20,6 +20,15 @@ import {
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import type { ConnectionStatus } from "@/lib/api/whatsapp-status";
 import { cn } from "@/lib/utils";
+
+/** Accent dots for secondary section items, echoing the reference's glowing markers. */
+const PROJECT_DOT_TONES = [
+  "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.75)]",
+  "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]",
+  "bg-pink-400 shadow-[0_0_8px_rgba(244,114,182,0.75)]",
+  "bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.75)]",
+  "bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.75)]",
+] as const;
 
 /** The dot's colour and the words that say the same thing. */
 function dotFor(
@@ -46,53 +55,135 @@ function dotFor(
 }
 
 /**
- * Grouped workspace navigation. Groups collapse, the group holding the current
- * route is always open, and the active item is marked with `aria-current`.
- *
- * The items are the modules the owner switched on for the caller's role — not
- * the static route list — so a screen the API would refuse is never offered.
- * While the answer is in flight (`modules === null`) the sidebar shows a few
- * placeholder rows instead of guessing, which would flash every item first.
- *
- * Open state is controlled with per-group overrides rather than `defaultOpen`,
- * because the sidebar does not remount between routes: without this, jumping to
- * a page inside a collapsed group (from the command palette, for example) would
- * leave the active link hidden.
+ * Grouped workspace navigation styled as frosted dark-glass pills with a
+ * connected white liquid-notch active state that merges into the right rail.
  */
 export function SidebarNav({
   modules,
   crmLinked = false,
+  collapsed = false,
   onNavigate,
 }: {
   modules: readonly ModuleKey[] | null;
   /** AOTMS's own workspace: adds the "AOTMS CRM" group. */
   crmLinked?: boolean;
+  collapsed?: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
   const whatsapp = useWhatsAppStatus();
 
-  if (modules === null) return <NavSkeleton />;
+  if (modules === null) return <NavSkeleton collapsed={collapsed} />;
 
   const groups = navForModules(modules, crmLinked);
 
   if (groups.length === 0) {
     return (
-      <p className="px-3 py-6 text-[13px] text-muted-foreground">
+      <p className="px-4 py-6 text-[13px] text-white/60">
         The owner has not enabled any modules for your role yet.
       </p>
     );
   }
 
+  if (collapsed) {
+    return (
+      <nav aria-label="Workspace" className="flex flex-col items-center gap-2 py-2">
+        {groups.flatMap((group) =>
+          group.items.map((item) => {
+            const isActive = isNavItemActive(item.href, pathname);
+            const dot = dotFor(item, whatsapp);
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                title={item.title}
+                aria-label={item.title}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "relative grid size-10 place-items-center rounded-full transition-all duration-200 ease-out motion-reduce:transition-none",
+                  isActive
+                    ? "bg-white text-slate-900 shadow-[0_8px_18px_-8px_rgba(255,255,255,0.65)]"
+                    : "aurora-nav-pill text-white/80 hover:aurora-nav-pill-hover hover:text-white",
+                )}
+              >
+                <item.icon className="size-[18px]" aria-hidden="true" />
+                {dot ? (
+                  <StatusDot
+                    className="absolute right-1.5 top-1.5"
+                    label={dot.label}
+                    tone={dot.tone}
+                  />
+                ) : null}
+              </Link>
+            );
+          }),
+        )}
+      </nav>
+    );
+  }
+
   return (
-    <nav aria-label="Workspace" className="px-3 pb-4">
-      {groups.map((group) => {
+    <nav aria-label="Workspace" className="py-3 pl-2.5 pr-0">
+      {groups.map((group, groupIndex) => {
         const groupActive = group.items.some((item) =>
           isNavItemActive(item.href, pathname),
         );
         const open =
           groupActive || (overrides[group.label] ?? group.defaultOpen);
+        const isPrimaryGroup = groupIndex === 0;
+
+        if (isPrimaryGroup) {
+          return (
+            <div key={group.label} className="mb-4">
+              <ul className="space-y-2">
+                {group.items.map((item) => {
+                  const isActive = isNavItemActive(item.href, pathname);
+                  const dot = dotFor(item, whatsapp);
+
+                  return (
+                    <li key={item.href} className="relative">
+                      <Link
+                        href={item.href}
+                        onClick={onNavigate}
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(
+                          "group/item flex h-11 items-center gap-3 pl-4 text-[14px] leading-tight transition-[background,color,box-shadow,margin] duration-200 ease-out motion-reduce:transition-none",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60",
+                          isActive
+                            ? "aurora-nav-active mr-0 rounded-l-full rounded-r-none pr-5 font-semibold text-slate-900"
+                            : "aurora-nav-pill mr-2.5 rounded-full pr-3.5 font-medium text-white/85 hover:aurora-nav-pill-hover hover:text-white",
+                        )}
+                      >
+                        <item.icon
+                          className={cn(
+                            "size-[17px] shrink-0 transition-colors duration-200",
+                            isActive
+                              ? "text-slate-900"
+                              : "text-white/75 group-hover/item:text-white",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.title}
+                        </span>
+                        {dot ? (
+                          <StatusDot
+                            className="ml-auto"
+                            label={dot.label}
+                            tone={dot.tone}
+                          />
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        }
 
         return (
           <Collapsible
@@ -101,64 +192,90 @@ export function SidebarNav({
             onOpenChange={(value) =>
               setOverrides((current) => ({ ...current, [group.label]: value }))
             }
-            className="py-1"
+            className="mb-3"
           >
-            <CollapsibleTrigger
-              className={cn(
-                "group/nav flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground/85 uppercase",
-                "transition-[background-color,background-image,color,box-shadow] duration-200 ease-out hover:nav-hover hover:text-foreground motion-reduce:transition-none",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-              )}
-            >
-              <group.icon
-                className="size-3.5 shrink-0 opacity-70 transition-opacity duration-200 ease-out group-hover/nav:opacity-100 motion-reduce:transition-none"
+            <div className="mb-1.5 mr-2.5 flex items-center justify-between px-2">
+              <CollapsibleTrigger
+                className={cn(
+                  "group/nav flex flex-1 items-center gap-1.5 py-1 text-[10.5px] font-semibold tracking-[0.16em] text-white/45 uppercase transition-colors hover:text-white/80",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/50 rounded-md",
+                )}
+              >
+                <span className="truncate">{group.label}</span>
+                <ChevronDown
+                  className="size-3.5 shrink-0 opacity-65 transition-transform duration-200 group-data-[state=closed]/nav:-rotate-90"
+                  aria-hidden="true"
+                />
+              </CollapsibleTrigger>
+              <span
                 aria-hidden="true"
-              />
-              <span className="truncate">{group.label}</span>
-              <ChevronRight
-                className="ml-auto size-4 shrink-0 transition-transform duration-300 ease-out group-data-[state=open]/nav:rotate-90 motion-reduce:transition-none"
-                aria-hidden="true"
-              />
-            </CollapsibleTrigger>
+                className="grid size-5 place-items-center rounded-full bg-white/[0.06] text-white/55 ring-1 ring-white/10"
+              >
+                <Plus className="size-3" />
+              </span>
+            </div>
 
             <CollapsibleContent>
-              <ul className="mt-1 space-y-1">
-                {group.items.map((item) => {
+              <ul className="space-y-1.5">
+                {group.items.map((item, itemIndex) => {
                   const isActive = isNavItemActive(item.href, pathname);
                   const dot = dotFor(item, whatsapp);
+                  const accentDot =
+                    PROJECT_DOT_TONES[
+                      (groupIndex * 3 + itemIndex) % PROJECT_DOT_TONES.length
+                    ];
 
                   return (
-                    <li key={item.href}>
+                    <li key={item.href} className="relative">
                       <Link
                         href={item.href}
                         onClick={onNavigate}
                         aria-current={isActive ? "page" : undefined}
                         className={cn(
-                          "group/item flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-[14.5px] leading-tight transition-[background-color,background-image,color,box-shadow,translate,scale] duration-200 ease-out motion-reduce:transition-none",
+                          "group/item flex h-10 items-center gap-2.5 pl-3.5 text-[13.5px] leading-tight transition-[background,color,box-shadow,margin] duration-200 ease-out motion-reduce:transition-none",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60",
                           isActive
-                            ? "nav-active font-medium text-brand"
-                            : "text-muted-foreground hover:nav-hover hover:text-foreground motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-safe:active:scale-[0.985]",
+                            ? "aurora-nav-active mr-0 rounded-l-full rounded-r-none pr-5 font-semibold text-slate-900"
+                            : "mr-2.5 rounded-2xl pr-3 font-medium text-white/75 hover:bg-white/[0.09] hover:text-white hover:ring-1 hover:ring-white/12",
                         )}
                       >
                         <span
-                          className={cn(
-                            "grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-200 ease-out motion-reduce:transition-none",
-                            isActive
-                              ? "bg-brand-soft text-brand"
-                              : "text-muted-foreground/80 group-hover/item:bg-white/80 group-hover/item:text-foreground group-hover/item:shadow-[inset_0_1px_0_#fff]",
-                          )}
                           aria-hidden="true"
+                          className={cn(
+                            "grid size-5 shrink-0 place-items-center rounded-md",
+                            isActive
+                              ? "text-slate-900"
+                              : "bg-white/[0.06] ring-1 ring-white/10",
+                          )}
                         >
-                          <item.icon className="size-[18px]" />
+                          {isActive ? (
+                            <item.icon className="size-4" />
+                          ) : (
+                            <span
+                              className={cn("size-2 rounded-full", accentDot)}
+                            />
+                          )}
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.title}
+                        </span>
                         {dot ? (
                           <StatusDot
                             className="ml-auto"
                             label={dot.label}
                             tone={dot.tone}
                           />
-                        ) : null}
+                        ) : (
+                          <item.icon
+                            className={cn(
+                              "size-3.5 shrink-0 transition-opacity",
+                              isActive
+                                ? "hidden"
+                                : "text-white/35 opacity-70 group-hover/item:opacity-100",
+                            )}
+                            aria-hidden="true"
+                          />
+                        )}
                       </Link>
                     </li>
                   );
@@ -173,13 +290,26 @@ export function SidebarNav({
 }
 
 /** Placeholder rows for the one request the sidebar waits on. */
-function NavSkeleton() {
+function NavSkeleton({ collapsed = false }: { collapsed?: boolean }) {
+  if (collapsed) {
+    return (
+      <div aria-hidden="true" className="flex flex-col items-center gap-2.5 py-3">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div
+            key={row}
+            className="size-10 animate-pulse rounded-full bg-white/10"
+          />
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div aria-hidden="true" className="space-y-2 px-3 py-4">
+    <div aria-hidden="true" className="space-y-2.5 px-3 py-4">
       {[0, 1, 2, 3, 4].map((row) => (
         <div
           key={row}
-          className="h-10 animate-pulse rounded-xl bg-white/50"
+          className="h-11 animate-pulse rounded-full bg-white/10"
         />
       ))}
     </div>
