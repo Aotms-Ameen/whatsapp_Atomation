@@ -14,7 +14,7 @@ import { AuthService } from "./auth.service";
 import { ConfirmationsService } from "./confirmations.service";
 import { CrmLoginService } from "./crm-login.service";
 import { CurrentUser } from "./current-user.decorator";
-import { CrmExchangeDto } from "./dto/crm-exchange.dto";
+import { CrmAccessSyncDto, CrmExchangeDto } from "./dto/crm-exchange.dto";
 import { ResendConfirmationDto } from "./dto/resend-confirmation.dto";
 import { SupabaseAuthGuard } from "./supabase-auth.guard";
 
@@ -64,5 +64,16 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   exchangeCrmSession(@Body() dto: CrmExchangeDto) {
     return this.crmLogin.exchange(dto.crmToken);
+  }
+
+  /**
+   * POST /api/v1/auth/crm/access-sync — the CRM says staff access changed.
+   * The answer comes from the CRM itself (see CrmLoginService.syncAccess).
+   */
+  @Post("crm/access-sync")
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  syncCrmAccess(@Body() dto: CrmAccessSyncDto) {
+    return this.crmLogin.syncAccess(dto.ticket);
   }
 }
