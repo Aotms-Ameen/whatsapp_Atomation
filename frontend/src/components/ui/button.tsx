@@ -5,14 +5,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium outline-none transition-all duration-200 disabled:pointer-events-none disabled:opacity-50 active:translate-y-0 active:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus-visible:ring-ring/40 focus-visible:ring-[3px] focus-visible:border-ring",
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full text-sm font-medium outline-none transition-[box-shadow,transform,background-color,color,border-color] duration-180 ease-out disabled:pointer-events-none disabled:opacity-50 active:translate-y-[0.5px] active:scale-[0.98] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus-visible:ring-ring/40 focus-visible:ring-[3px] focus-visible:border-ring",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-xs hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-md disabled:bg-secondary disabled:text-muted-foreground disabled:shadow-none",
+          "bg-linear-to-b from-[#4a7cde] to-[#3662c2] text-white shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),3px_4px_10px_rgba(59,105,199,0.34),inset_0_1px_0_rgba(255,255,255,0.35)] hover:-translate-y-0.5 hover:brightness-105 active:shadow-[inset_2px_2px_6px_rgba(23,45,96,0.45)] disabled:bg-secondary disabled:text-muted-foreground disabled:shadow-none",
         brand:
-          "bg-brand text-brand-foreground shadow-xs hover:-translate-y-0.5 hover:bg-brand/90 hover:shadow-lg hover:shadow-brand/25 disabled:bg-secondary disabled:text-muted-foreground disabled:shadow-none",
+          "bg-linear-to-b from-[#4a7cde] to-[#3662c2] text-white shadow-[-3px_-3px_8px_rgba(255,255,255,0.8),3px_4px_12px_rgba(59,105,199,0.36),inset_0_1px_0_rgba(255,255,255,0.35)] hover:-translate-y-0.5 hover:brightness-105 active:shadow-[inset_2px_2px_6px_rgba(23,45,96,0.45)] disabled:bg-secondary disabled:text-muted-foreground disabled:shadow-none",
         /**
          * WhatsApp's send green in `brand`'s shape. It is a role
          * (`--whatsapp`), not a second brand colour: an action that submits to
@@ -47,9 +47,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive text-card shadow-xs hover:-translate-y-0.5 hover:bg-destructive/90 hover:shadow-md focus-visible:ring-destructive/20",
         outline:
-          "border border-border bg-background shadow-xs hover:-translate-y-0.5 hover:border-brand/40 hover:bg-accent hover:text-accent-foreground hover:shadow-sm",
+          "border border-white/90 bg-linear-to-br from-white to-slate-100/90 text-slate-800 shadow-[-3px_-3px_8px_rgba(255,255,255,0.9),3px_4px_10px_rgba(154,170,196,0.38),inset_0_1px_0_#ffffff] hover:-translate-y-0.5 hover:text-[#3b69c7] active:shadow-[inset_2.5px_2.5px_6px_rgba(148,165,192,0.5),inset_-2.5px_-2.5px_6px_rgba(255,255,255,0.9)]",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-xs hover:-translate-y-0.5 hover:bg-secondary/80 hover:shadow-sm",
+          "bg-slate-100/90 text-slate-800 shadow-[-2px_-2px_6px_rgba(255,255,255,0.85),2px_3px_8px_rgba(154,170,196,0.32)] hover:-translate-y-0.5 hover:bg-slate-100 active:shadow-[inset_2px_2px_5px_rgba(148,165,192,0.45)]",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-brand underline-offset-4 hover:underline",
       },

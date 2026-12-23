@@ -48,6 +48,26 @@ export type ContactLike = {
   email?: string;
   identity?: string;
   tags?: string[];
+  createdAt?: string;
+  lastSeenAt?: string | null;
+};
+
+export type EmailFilter = "any" | "with" | "without";
+export type AddedFilter = "any" | "7d" | "30d" | "90d";
+export type LastSeenFilter = "any" | "seen" | "never";
+
+export interface ContactFilterOptions {
+  email?: EmailFilter;
+  added?: AddedFilter;
+  lastSeen?: LastSeenFilter;
+  /** Current time in ms; injectable so date filters are deterministic in tests. */
+  now?: number;
+}
+
+const ADDED_WINDOW_DAYS: Record<Exclude<AddedFilter, "any">, number> = {
+  "7d": 7,
+  "30d": 30,
+  "90d": 90,
 };
 
 export type ParsedContactRow = {
@@ -323,20 +343,54 @@ export function initialsOf(name: string, hasPhone = true): string {
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
-/** Case-insensitive search across name, number, email and labels, plus an exact label filter. */
+/** True when an email/date/last-seen filter is narrowing the list. */
+export function hasContactFilters(options: ContactFilterOptions = {}): boolean {
+  return (
+    (options.email ?? "any") !== "any" ||
+    (options.added ?? "any") !== "any" ||
+    (options.lastSeen ?? "any") !== "any"
+  );
+}
+
+/**
+ * Case-insensitive search across name, number, email and labels, plus an exact
+ * label filter and the optional email / added-date / last-seen filters.
+ */
 export function filterContacts<T extends ContactLike>(
   contacts: T[],
   query: string,
   label = "",
+  options: ContactFilterOptions = {},
 ): T[] {
   const q = String(query ?? "").trim().toLowerCase();
   const qDigits = q.replace(/\D/g, "");
   const wanted = String(label ?? "").trim().toLowerCase();
+  const email = options.email ?? "any";
+  const added = options.added ?? "any";
+  const lastSeen = options.lastSeen ?? "any";
+  const now = options.now ?? Date.now();
 
   return contacts.filter((contact) => {
     const tags = (contact.tags ?? []).map((tag) => tag.toLowerCase());
 
     if (wanted && !tags.some((tag) => tag === wanted)) return false;
+
+    if (email !== "any") {
+      const hasEmail = Boolean((contact.email ?? "").trim());
+      if (email === "with" ? !hasEmail : hasEmail) return false;
+    }
+
+    if (lastSeen !== "any") {
+      const seen = Boolean(contact.lastSeenAt);
+      if (lastSeen === "seen" ? !seen : seen) return false;
+    }
+
+    if (added !== "any") {
+      const created = contact.createdAt ? Date.parse(contact.createdAt) : Number.NaN;
+      if (!Number.isFinite(created)) return false;
+      if (now - created > ADDED_WINDOW_DAYS[added] * 86_400_000) return false;
+    }
+
     if (!q) return true;
 
     return (

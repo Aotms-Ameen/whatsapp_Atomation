@@ -915,30 +915,82 @@
 }
 
 @utility dash-glass-btn {
-  background-color: rgba(255, 255, 255, 0.78);
+  background: linear-gradient(145deg, #ffffff 0%, #f1f5fb 100%);
   -webkit-backdrop-filter: blur(14px) saturate(120%);
   backdrop-filter: blur(14px) saturate(120%);
-  border: 1px solid rgba(226, 232, 240, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 2px 8px -6px rgba(15, 23, 42, 0.08);
+    -4px -4px 10px rgba(255, 255, 255, 0.92),
+    4px 4px 11px rgba(154, 170, 196, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transition:
+    box-shadow 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease,
+    border-color 150ms ease;
+}
+
+.dash-glass-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    -5px -5px 12px rgba(255, 255, 255, 0.96),
+    5px 6px 14px rgba(140, 158, 188, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.dash-glass-btn:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow:
+    inset 3px 3px 7px rgba(148, 165, 192, 0.52),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.9);
 }
 
 @utility dash-glass-btn-orange {
-  background: linear-gradient(180deg, #fdba74 0%, #fb923c 100%);
+  background: linear-gradient(145deg, #fed7aa 0%, #fdba74 52%, #fb923c 100%);
   color: #431407;
-  border: 1px solid rgba(251, 146, 60, 0.45);
+  border: 1px solid rgba(255, 237, 213, 0.85);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 4px 12px -6px rgba(251, 146, 60, 0.42);
+    -4px -4px 10px rgba(255, 255, 255, 0.88),
+    4px 5px 12px rgba(249, 115, 22, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition:
+    box-shadow 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 150ms ease;
+}
+
+.dash-glass-btn-orange:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    -5px -5px 12px rgba(255, 255, 255, 0.94),
+    5px 7px 16px rgba(249, 115, 22, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.dash-glass-btn-orange:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow:
+    inset 3px 3px 7px rgba(194, 65, 12, 0.35),
+    inset -3px -3px 7px rgba(255, 247, 237, 0.72);
 }
 
 @utility dash-glass-btn-navy {
-  background: #1e293b;
-  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: linear-gradient(145deg, #4a7cde 0%, #3b69c7 100%);
+  border: 1px solid rgba(191, 219, 254, 0.45);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 4px 12px -8px rgba(15, 23, 42, 0.35);
+    -4px -4px 10px rgba(255, 255, 255, 0.85),
+    4px 5px 13px rgba(59, 105, 199, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  transition:
+    box-shadow 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-glass-btn-navy:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow:
+    inset 3px 3px 7px rgba(23, 45, 96, 0.48),
+    inset -2px -2px 6px rgba(147, 197, 253, 0.35);
 }
 
 @keyframes accordion-down {

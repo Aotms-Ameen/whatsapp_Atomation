@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Inbox Micro-Interactions</title>
+<style>
+  :root {
+    --bg: #e6ebf3;
+    --ink: #253552;
+    --muted: #5a6c8a;
+    --cobalt: #345fec;
+    --cobalt-soft: #4e75f2;
+    --green: #16a34a;
+    --amber: #f59e0b;
+    --orange: #f97316;
+    --purple: #8b5cf6;
+    --red: #dc2626;
+    --light: rgba(255, 255, 255, 0.9);
+    --dark: rgba(154, 170, 196, 0.58);
+    --dark-deep: rgba(136, 154, 184, 0.72);
+    --shadow-raised: -6px -6px 14px var(--light), 6px 6px 14px var(--dark);
+    --shadow-raised-sm: -4px -4px 9px var(--light), 4px 4px 10px var(--dark);
+    --shadow-pressed: inset 3px 3px 7px var(--dark-deep), inset -3px -3px 7px var(--light);
+    --shadow-recessed: inset 4px 4px 9px var(--dark), inset -4px -4px 9px var(--light);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100%;
+  }
+
+  .page {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+    position: relative;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: clamp(22px, 2.4vw, 30px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+
+  .brand p {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  /* Shared Neumorphic Key */
+  .neu-key {
+    appearance: none;
+    border: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+    box-shadow: var(--shadow-raised);
+    transition: box-shadow 150ms ease, transform 150ms ease, color 150ms ease;
+    user-select: none;
+    touch-action: manipulation;
+    position: relative;
+  }
+
+  .neu-key:hover {
+    color: #19263d;
+  }
+
+  .neu-key:active,
+  .neu-key.is-pressed {
+    box-shadow: var(--shadow-pressed);
+    transform: translateY(0.5px);
+  }
+
+  .neu-key:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 2.5px solid var(--cobalt);
+    outline-offset: 4px;
+  }
+
+  .hdr-btn {
+    height: 42px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hdr-btn.active {
+    color: var(--cobalt);
+    box-shadow: var(--shadow-pressed);
+  }
+
+  .hdr-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cobalt);
+  }
+
+  /* Responsive Gallery Grid: 4 desktop, 3 tablet, 2 phone */
+  .gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 18px;
+  }
+
+  @media (min-width: 720px) {
+    .gallery {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 44px 28px;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .gallery {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 52px 34px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .page {
+      padding: 20px 12px 48px;
+    }
+    .gallery {
+      gap: 28px 12px;
+    }
+  }
+
+  /* Open-space tile (opaque, no decorative frames) */
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 176px;
+    padding: 8px 4px;
+  }
+
+  .stage {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 126px;
+    position: relative;
+  }
+
+  .tile-label {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* 1. Send Mail */
+  .send-btn {
+    height: 52px;
+    min-width: 144px;
+    padding: 0 22px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    overflow: visible;
+  }
+
+  .send-icon-slot {
+    width: 24px;
+    height: 24px;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .send-svg {
+    position: absolute;
+    left: -10px;
+    top: -32px;
+    width: 120px;
+    height: 76px;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  /* 2. Swipe to Archive */
+  .swipe-wrap {
+    width: 100%;
+    max-width: 264px;
+    height: 66px;
+    border-radius: 18px;
+    position: relative;
+    overflow: hidden;
+    background: var(--green);
+    box-shadow: var(--shadow-recessed);
+    touch-action: pan-y;
+  }
+
+  .swipe-tray {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 18px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .swipe-card {
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    border-radius: 18px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: grab;
+    box-shadow: var(--shadow-raised-sm);
+    user-select: none;
+    will-change: transform;
+  }
+
+  .swipe-card:active {
+    cursor: grabbing;
+  }
+
+  .swipe-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: -2px -2px 5px var(--light), 2px 2px 5px var(--dark);
+  }
+
+  .swipe-meta {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .swipe-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .swipe-subj {
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cobalt);
+    flex-shrink: 0;
+  }
+
+  .archived-bar {
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    border-radius: 18px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: var(--shadow-recessed);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green);
+  }
+
+  .undo-btn {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cobalt);
+  }
+
+  /* 3. Star a Thread */
+  .star-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .star-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    overflow: visible;
+  }
+
+  .star-btn svg {
+    width: 26px;
+    height: 26px;
+    overflow: visible;
+  }
+
+  .star-count-win {
+    height: 28px;
+    min-width: 28px;
+    overflow: hidden;
+    position: relative;
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .star-count-strip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    will-change: transform;
+  }
+
+  .star-count-strip span {
+    height: 28px;
+    line-height: 28px;
+    display: block;
+  }
+
+  /* 4. Pin to Top */
+  .pin-stack {
+    width: 100%;
+    max-width: 244px;
+    height: 102px;
+    position: relative;
+  }
+
+  .pin-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--bg);
+    box-shadow: var(--shadow-raised-sm);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    will-change: transform;
+  }
+
+  .pin-row.noah {
+    cursor: pointer;
+    border: 0;
+    font: inherit;
+    color: var(--ink);
+    text-align: left;
+  }
+
+  .pin-row-name {
+    font-size: 13px;
+    font-weight: 600;
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pin-mini-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .pin-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--muted);
+  }
+
+  /* 5. Drag to Folder */
+  .drag-stage {
+    width: 100%;
+    max-width: 248px;
+    height: 98px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+  }
+
+  .pdf-doc {
+    width: 52px;
+    height: 64px;
+    border-radius: 10px;
+    background: #ffffff;
+    box-shadow: var(--shadow-raised-sm);
+    border: 0;
+    padding: 0;
+    cursor: grab;
+    position: relative;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    will-change: transform, opacity;
+  }
+
+  .pdf-doc:active {
+    cursor: grabbing;
+  }
+
+  .pdf-tab {
+    position: absolute;
+    top: 8px;
+    left: -4px;
+    background: var(--red);
+    color: #ffffff;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+
+  .folder-btn {
+    width: 118px;
+    height: 76px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    position: relative;
+    z-index: 2;
+    will-change: transform;
+  }
+
+  .folder-svg {
+    width: 54px;
+    height: 40px;
+    overflow: visible;
+  }
+
+  .folder-count {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  /* 6. Mute Alerts */
+  .mute-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mute-switch {
+    width: 146px;
+    height: 50px;
+    border-radius: 999px;
+    background: var(--bg);
+    box-shadow: var(--shadow-recessed);
+    position: relative;
+    padding: 5px;
+    cursor: pointer;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .mute-fill {
+    position: absolute;
+    inset: 4px;
+    border-radius: 999px;
+    background: var(--cobalt);
+    opacity: 0.92;
+    pointer-events: none;
+    transform-origin: left center;
+  }
+
+  .mute-state-text {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 12px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  .mute-thumb {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    width: 54px;
+    height: 40px;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: -2px -2px 6px rgba(255,255,255,0.9), 3px 3px 8px rgba(37,53,82,0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    z-index: 2;
+    will-change: transform;
+  }
+
+  .mute-grooves {
+    display: flex;
+    gap: 2px;
+  }
+
+  .mute-grooves span {
+    width: 1.5px;
+    height: 12px;
+    border-radius: 2px;
+    background: #cbd5e1;
+  }
+
+  /* 7. Change Label */
+  .label-tray {
+    height: 48px;
+    border-radius: 999px;
+    background: var(--bg);
+    display: inline-flex;
+    align-items: center;
+    padding: 4px;
+    position: relative;
+    overflow: hidden;
+    transition: box-shadow 200ms ease;
+  }
+
+  .label-tray.is-closed {
+    box-shadow: var(--shadow-raised);
+  }
+
+  .label-tray.is-open {
+    box-shadow: var(--shadow-recessed);
+    gap: 4px;
+  }
+
+  .label-opt {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: box-shadow 160ms ease, background 160ms ease;
+  }
+
+  .label-opt.is-selected {
+    background: var(--bg);
+    box-shadow: var(--shadow-raised-sm);
+  }
+
+  .label-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* 8. Mark All Read */
+  .read-btn {
+    width: 108px;
+    height: 84px;
+    border-radius: 22px;
+    display: grid;
+    place-items: center;
+    overflow: visible;
+  }
+
+  .read-svg {
+    width: 82px;
+    height: 66px;
+    overflow: visible;
+  }
+
+  /* 9. Set a Reminder */
+  .reminder-key {
+    width: 100%;
+    max-width: 244px;
+    height: 66px;
+    border-radius: 20px;
+    background: var(--bg);
+    box-shadow: var(--shadow-raised);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    touch-action: none;
+    cursor: ns-resize;
+    user-select: none;
+  }
+
+  .clock-well {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: var(--shadow-recessed);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .reminder-readout {
+    flex: 1;
+    height: 32px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rem-time {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    will-change: transform;
+  }
+
+  .rem-ampm {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--cobalt);
+  }
+
+  .rem-arrows {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .rem-arrow-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--cobalt);
+    width: 24px;
+    height: 22px;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .rem-arrow-btn:hover {
+    background: rgba(52, 95, 236, 0.1);
+  }
+
+  /* 10. Download a File */
+  .dl-row {
+    width: 100%;
+    max-width: 232px;
+    height: 58px;
+    border-radius: 18px;
+    background: var(--bg);
+    box-shadow: var(--shadow-raised);
+    padding: 0 10px 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dl-meta {
+    min-width: 0;
+  }
+
+  .dl-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  .dl-sub {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .dl-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  /* 11. Show Recipients */
+  .recip-btn {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 4px 0;
+    cursor: pointer;
+    width: 100%;
+    max-width: 256px;
+    height: 76px;
+    position: relative;
+    font: inherit;
+    color: var(--ink);
+  }
+
+  .recip-item {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 42px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .recip-circle {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: -3px -3px 7px var(--light), 3px 3px 7px var(--dark);
+    padding: 3px;
+    display: grid;
+    place-items: center;
+  }
+
+  .recip-plus {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--bg);
+    box-shadow: var(--shadow-raised-sm);
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--cobalt);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  .recip-name {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 480px) {
+    .recip-circle, .recip-plus {
+      width: 30px;
+      height: 30px;
+    }
+    .recip-item {
+      width: 32px;
+    }
+    .recip-name {
+      font-size: 9.5px;
+    }
+    .drag-stage {
+      padding: 0 2px;
+    }
+    .pdf-doc {
+      width: 44px;
+      height: 56px;
+    }
+    .folder-btn {
+      width: 96px;
+      height: 68px;
+    }
+    .label-opt {
+      padding: 0 7px;
+      font-size: 11px;
+      gap: 4px;
+    }
+    .label-dot {
+      width: 7px;
+      height: 7px;
+    }
+    .reminder-key {
+      padding: 0 8px;
+      gap: 6px;
+    }
+    .clock-well {
+      width: 36px;
+      height: 36px;
+    }
+    .rem-time {
+      font-size: 15px;
+    }
+    .del-layer {
+      font-size: 12px;
+      gap: 6px;
+    }
+  }
+
+  /* 12. Delete a Draft */
+  .del-wrap {
+    width: 100%;
+    max-width: 214px;
+    height: 50px;
+    position: relative;
+  }
+
+  .del-btn {
+    width: 100%;
+    height: 50px;
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .del-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  .del-layer.base {
+    color: var(--red);
+  }
+
+  .del-layer.fill {
+    background: var(--red);
+    color: #ffffff;
+    clip-path: inset(0 100% 0 0);
+  }
+
+  .del-done {
+    width: 100%;
+    height: 50px;
+    border-radius: 999px;
+    background: var(--bg);
+    box-shadow: var(--shadow-recessed);
+    padding: 0 12px 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--red);
+  }
+
+  /* Demo Floating Pointer */
+  .demo-pointer {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(52, 95, 236, 0.22);
+    border: 2px solid var(--cobalt);
+    box-shadow: 0 4px 12px rgba(52, 95, 236, 0.35);
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transform: translate(-50%, -50%);
+    transition: opacity 160ms ease, width 120ms ease, height 120ms ease, background 120ms ease;
+  }
+
+  .demo-pointer.visible {
+    opacity: 1;
+  }
+
+  .demo-pointer.down {
+    width: 20px;
+    height: 20px;
+    background: rgba(52, 95, 236, 0.45);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="topbar">
+    <div class="brand">
+      <h1>Inbox Micro-Interactions</h1>
+      <p>Twelve tactile mail controls — touch, mouse, and keyboard ready.</p>
+    </div>
+    <div class="header-actions">
+      <button id="btnDemo" class="neu-key hdr-btn" type="button" aria-pressed="false">
+        <span class="hdr-dot" aria-hidden="true"></span>
+        <span id="demoLabel">Play demos</span>
+      </button>
+      <button id="btnReset" class="neu-key hdr-btn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <section class="gallery" aria-label="Twelve inbox micro-interaction controls">
+    <!-- 1. Send mail -->
+    <div class="tile" id="tile-send">
+      <div class="stage">
+        <button id="sendBtn" class="neu-key send-btn" type="button" aria-pressed="false" aria-label="Send mail">
+          <span class="send-icon-slot" aria-hidden="true">
+            <svg class="send-svg" viewBox="0 0 120 76">
+              <path id="sendTrail" d="M 18 44 Q 52 14, 108 10" fill="none" stroke="#345fec" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" opacity="0" />
+              <g id="sendPlane" transform="translate(18, 44)">
+                <path d="M -9 -3 L 11 -9 L 4 10 L 0 3 L -9 -3 Z" fill="#345fec" />
+                <path d="M 11 -9 L 0 3 L 2 8" fill="none" stroke="#e6ebf3" stroke-width="1.3" stroke-linejoin="round" />
+              </g>
+              <path id="sendCheck" d="M 12 44 L 18 50 L 30 37" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30" stroke-dashoffset="30" />
+            </svg>
+          </span>
+          <span id="sendText">Send</span>
+        </button>
+      </div>
+      <p class="tile-label">Send mail</p>
+    </div>
+
+    <!-- 2. Swipe to archive -->
+    <div class="tile" id="tile-swipe">
+      <div class="stage">
+        <div id="swipeWrap" class="swipe-wrap">
+          <div class="swipe-tray" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="4" rx="1"/>
+              <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/>
+              <path d="M10 12h4"/>
+            </svg>
+            <span>Archive</span>
+          </div>
+          <div id="swipeCard" class="swipe-card" role="button" tabindex="0" aria-label="Maya Chen, Design notes. Swipe left or activate to archive.">
+            <svg class="swipe-avatar" viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="20" fill="#fde68a"/>
+              <circle cx="20" cy="15" r="7" fill="#c2410c"/>
+              <circle cx="20" cy="16" r="5.6" fill="#fed7aa"/>
+              <path d="M9 36 C10 27, 30 27, 31 36" fill="#345fec"/>
+            </svg>
+            <div class="swipe-meta">
+              <div class="swipe-name">Maya Chen</div>
+              <div class="swipe-subj">Design notes</div>
+            </div>
+            <span class="unread-dot" aria-label="Unread"></span>
+          </div>
+          <div id="archivedBar" class="archived-bar" hidden>
+            <span>Archived</span>
+            <button id="archiveUndo" class="neu-key undo-btn" type="button">Undo</button>
+          </div>
+        </div>
+      </div>
+      <p class="tile-label">Swipe to archive</p>
+    </div>
+
+    <!-- 3. Star a thread -->
+    <div class="tile" id="tile-star">
+      <div class="stage">
+        <div class="star-wrap">
+          <button id="starBtn" class="neu-key star-btn" type="button" aria-pressed="false" aria-label="Star thread, 23 stars">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <g id="starBurst" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" opacity="0">
+                <line x1="18" y1="1" x2="18" y2="5"/>
+                <line x1="18" y1="31" x2="18" y2="35"/>
+                <line x1="1" y1="18" x2="5" y2="18"/>
+                <line x1="31" y1="18" x2="35" y2="18"/>
+                <line x1="6" y1="6" x2="9" y2="9"/>
+                <line x1="27" y1="27" x2="30" y2="30"/>
+                <line x1="30" y1="6" x2="27" y2="9"/>
+                <line x1="9" y1="27" x2="6" y2="30"/>
+              </g>
+              <path id="starPath" d="M18 6.5 L21.4 13.4 L29 14.5 L23.5 19.9 L24.8 27.5 L18 23.9 L11.2 27.5 L12.5 19.9 L7 14.5 L14.6 13.4 Z" fill="none" stroke="#5a6c8a" stroke-width="2.1" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div class="star-count-win" aria-live="polite">
+            <div id="starStrip" class="star-count-strip">
+              <span>23</span>
+              <span>24</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="tile-label">Star a thread</p>
+    </div>
+
+    <!-- 4. Pin to top -->
+    <div class="tile" id="tile-pin">
+      <div class="stage">
+        <div class="pin-stack" aria-label="Mail list with pin control">
+          <div id="rowMaya" class="pin-row" style="transform: translateY(0px); z-index: 1;">
+            <svg class="pin-mini-avatar" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="16" fill="#fde68a"/>
+              <circle cx="16" cy="13" r="5" fill="#fed7aa"/>
+              <path d="M7 29 C8 22, 24 22, 25 29" fill="#345fec"/>
+            </svg>
+            <span class="pin-row-name">Maya Chen</span>
+          </div>
+          <button id="rowNoah" class="pin-row noah" type="button" aria-pressed="false" aria-label="Pin Noah Reed to top" style="transform: translateY(56px); z-index: 2;">
+            <svg class="pin-mini-avatar" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="16" fill="#bfdbfe"/>
+              <circle cx="16" cy="13" r="5" fill="#fde68a"/>
+              <path d="M7 29 C8 22, 24 22, 25 29" fill="#253552"/>
+            </svg>
+            <span class="pin-row-name">Noah Reed</span>
+            <svg id="pinSvg" class="pin-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform: rotate(35deg);">
+              <path d="M12 17v5"/>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p class="tile-label">Pin to top</p>
+    </div>
+
+    <!-- 5. Drag to folder -->
+    <div class="tile" id="tile-folder">
+      <div class="stage">
+        <div id="dragStage" class="drag-stage">
+          <button id="pdfDoc" class="pdf-doc" type="button" aria-label="Drag PDF document to folder, or press to file">
+            <span class="pdf-tab">PDF</span>
+            <svg width="26" height="24" viewBox="0 0 26 24" aria-hidden="true">
+              <line x1="4" y1="8" x2="22" y2="8" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="4" y1="14" x2="18" y2="14" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+              <line x1="4" y1="20" x2="14" y2="20" stroke="#cbd5e1" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+
+          <button id="folderBtn" class="neu-key folder-btn" type="button" aria-label="Folder with 3 files">
+            <svg class="folder-svg" viewBox="0 0 60 44" aria-hidden="true">
+              <path d="M4 10 C4 7, 6 5, 9 5 L22 5 L26 10 L51 10 C54 10, 56 12, 56 15 L56 36 C56 39, 54 41, 51 41 L9 41 C6 41, 4 39, 4 36 Z" fill="#c7d5ec" stroke="#8fa4c6" stroke-width="1.2"/>
+              <rect id="folderPaper" x="16" y="12" width="28" height="20" rx="3" fill="#ffffff" stroke="#cbd5e1" opacity="0" />
+              <path id="folderFlap" d="M4 15 L56 15 L54 37 C54 39.5, 52 41, 49.5 41 L10.5 41 C8 41, 6 39.5, 6 37 Z" fill="#dce5f5" stroke="#8fa4c6" stroke-width="1.2" style="transform-origin: 30px 40px;"/>
+            </svg>
+            <span id="folderCount" class="folder-count">3 files</span>
+          </button>
+        </div>
+      </div>
+      <p class="tile-label">Drag to folder</p>
+    </div>
+
+    <!-- 6. Mute alerts -->
+    <div class="tile" id="tile-mute">
+      <div class="stage">
+        <div class="mute-wrap">
+          <div id="muteSwitch" class="mute-switch" role="switch" tabindex="0" aria-checked="true" aria-label="Alerts enabled">
+            <div id="muteFill" class="mute-fill"></div>
+            <div class="mute-state-text">
+              <span id="muteLeftTxt" style="color:#ffffff;">Alerts</span>
+              <span id="muteRightTxt" style="color:var(--muted);">Muted</span>
+            </div>
+            <div id="muteThumb" class="mute-thumb">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#253552" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#253552"/>
+                <path id="wave1" d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path id="wave2" d="M19 5.5a9.5 9.5 0 0 1 0 13"/>
+                <path id="muteCross" d="M16 9l6 6M22 9l-6 6" stroke="#dc2626" stroke-dasharray="18" stroke-dashoffset="18"/>
+              </svg>
+              <span class="mute-grooves" aria-hidden="true"><span></span><span></span><span></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="tile-label">Mute alerts</p>
+    </div>
+
+    <!-- 7. Change label -->
+    <div class="tile" id="tile-label">
+      <div class="stage">
+        <div id="labelTray" class="label-tray is-closed" role="radiogroup" aria-label="Change label">
+          <!-- rendered dynamically by JS for crisp accessible focus & morph -->
+        </div>
+      </div>
+      <p class="tile-label">Change label</p>
+    </div>
+
+    <!-- 8. Mark all read -->
+    <div class="tile" id="tile-read">
+      <div class="stage">
+        <button id="readBtn" class="neu-key read-btn" type="button" aria-pressed="false" aria-label="Mark 3 unread messages as read">
+          <svg class="read-svg" viewBox="0 0 90 74" aria-hidden="true">
+            <!-- Back envelope 2 -->
+            <g id="envBack2" transform="translate(0,0)">
+              <rect x="16" y="20" width="54" height="36" rx="5" fill="#d7e0ef" stroke="#9eb0cc" stroke-width="1.3"/>
+              <path d="M17 22 L43 39 L69 22" fill="none" stroke="#9eb0cc" stroke-width="1.3"/>
+            </g>
+            <!-- Back envelope 1 -->
+            <g id="envBack1" transform="translate(0,0)">
+              <rect x="16" y="22" width="54" height="36" rx="5" fill="#e1e8f4" stroke="#95a8c6" stroke-width="1.3"/>
+              <path d="M17 24 L43 41 L69 24" fill="none" stroke="#95a8c6" stroke-width="1.3"/>
+            </g>
+            <!-- Front envelope body -->
+            <rect x="16" y="26" width="54" height="36" rx="5" fill="#eef3fa" stroke="#7c91b2" stroke-width="1.4"/>
+            <!-- Letter revealed inside -->
+            <g id="envLetter" transform="translate(0,12)" opacity="0">
+              <rect x="23" y="16" width="40" height="28" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+              <line x1="29" y1="24" x2="57" y2="24" stroke="#64748b" stroke-width="2" stroke-linecap="round"/>
+              <line x1="29" y1="30" x2="53" y2="30" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+              <line x1="29" y1="36" x2="47" y2="36" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            <!-- Front envelope bottom fold -->
+            <path d="M16 30 L43 47 L70 30 L70 57 C70 60, 68 62, 65 62 L21 62 C18 62, 16 60, 16 57 Z" fill="#e6ebf3" stroke="#7c91b2" stroke-width="1.4" stroke-linejoin="round"/>
+            <!-- Front hinged top flap -->
+            <path id="envFlap" d="M16 28 C16 26.5, 17.5 26, 19 26 L67 26 C68.5 26, 70 26.5, 70 28 L43 45 Z" fill="#f4f7fc" stroke="#7c91b2" stroke-width="1.4" stroke-linejoin="round" style="transform-origin: 43px 26px;"/>
+            <!-- Badge clear of flap (bottom-right) -->
+            <g id="readBadge" transform="translate(71, 56)">
+              <circle id="readBadgeBg" cx="0" cy="0" r="11" fill="#dc2626"/>
+              <text id="readBadgeNum" x="0" y="4" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">3</text>
+              <path id="readBadgeChk" d="M -4.5 0.5 L -1.2 3.8 L 5 -3" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" opacity="0"/>
+            </g>
+          </svg>
+        </button>
+      </div>
+      <p class="tile-label">Mark all read</p>
+    </div>
+
+    <!-- 9. Set a reminder -->
+    <div class="tile" id="tile-reminder">
+      <div class="stage">
+        <div id="reminderKey" class="reminder-key" role="spinbutton" tabindex="0" aria-label="Set reminder time" aria-valuemin="0" aria-valuemax="1425" aria-valuenow="540" aria-valuetext="9:00 AM">
+          <div class="clock-well" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 36 36">
+              <circle cx="18" cy="18" r="15" fill="none" stroke="#b9c6db" stroke-width="1.2"/>
+              <circle cx="18" cy="18" r="1.8" fill="#253552"/>
+              <line id="clockHour" x1="18" y1="18" x2="18" y2="9" stroke="#253552" stroke-width="2.2" stroke-linecap="round"/>
+              <line id="clockMin" x1="18" y1="18" x2="18" y2="6" stroke="#345fec" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="reminder-readout">
+            <span id="remTime" class="rem-time">9:00</span>
+            <span id="remAmPm" class="rem-ampm">AM</span>
+          </div>
+          <div class="rem-arrows">
+            <button id="remUp" class="rem-arrow-btn" type="button" aria-label="Increase reminder by 15 minutes">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <button id="remDown" class="rem-arrow-btn" type="button" aria-label="Decrease reminder by 15 minutes">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <p class="tile-label">Set a reminder</p>
+    </div>
+
+    <!-- 10. Download a file -->
+    <div class="tile" id="tile-download">
+      <div class="stage">
+        <div class="dl-row">
+          <div class="dl-meta">
+            <div class="dl-name">Brief.txt</div>
+            <div id="dlSub" class="dl-sub">1.2 KB · Ready</div>
+          </div>
+          <button id="dlBtn" class="neu-key dl-btn" type="button" aria-label="Download Brief.txt">
+            <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="13" fill="none" stroke="#cbd5e1" stroke-width="2.2"/>
+              <circle id="dlRing" cx="16" cy="16" r="13" fill="none" stroke="#345fec" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="81.7" stroke-dashoffset="81.7" transform="rotate(-90 16 16)"/>
+              <g id="dlArrow">
+                <path d="M16 10v10M12 16l4 4 4-4" fill="none" stroke="#345fec" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+              <path id="dlCheck" d="M11 16.5 L14.5 20 L21.5 12.5" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="20" stroke-dashoffset="20"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p class="tile-label">Download a file</p>
+    </div>
+
+    <!-- 11. Show recipients -->
+    <div class="tile" id="tile-recipients">
+      <div class="stage">
+        <button id="recipBtn" class="recip-btn" type="button" aria-expanded="false" aria-label="Show 5 recipients">
+          <div id="recipList"></div>
+          <div id="recipPlus" class="recip-plus" aria-hidden="true">+2</div>
+        </button>
+      </div>
+      <p class="tile-label">Show recipients</p>
+    </div>
+
+    <!-- 12. Delete a draft -->
+    <div class="tile" id="tile-delete">
+      <div class="stage">
+        <div class="del-wrap">
+          <button id="delBtn" class="neu-key del-btn" type="button" aria-label="Hold to delete draft">
+            <span class="del-layer base">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <g class="del-lid" style="transform-origin: 18px 6px;">
+                  <path d="M3 6h18"/>
+                  <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+                </g>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              </svg>
+              <span>Hold to delete</span>
+            </span>
+            <span id="delFill" class="del-layer fill" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <g class="del-lid" style="transform-origin: 18px 6px;">
+                  <path d="M3 6h18"/>
+                  <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+                </g>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              </svg>
+              <span>Hold to delete</span>
+            </span>
+          </button>
+          <div id="delDone" class="del-done" hidden>
+            <span>Deleted</span>
+            <button id="delUndo" class="neu-key undo-btn" type="button">Undo</button>
+          </div>
+        </div>
+      </div>
+      <p class="tile-label">Delete a draft</p>
+    </div>
+  </section>
+
+  <div id="demoPointer" class="demo-pointer" aria-hidden="true"></div>
+  <div id="liveAnnounce" class="sr-only" aria-live="polite"></div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "inbox_micro_interactions_v1";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  const DEFAULTS = {
+    sent: false,
+    archived: false,
+    starred: false,
+    pinned: false,
+    filed: false,
+    muted: false,
+    label: "Work",
+    readAll: false,
+    reminderMin: 540, // 9:00 AM
+    downloaded: false,
+    recipientsOpen: false,
+    deleted: false,
+  };
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return { ...DEFAULTS };
+      const parsed = JSON.parse(raw);
+      return {
+        ...DEFAULTS,
+        ...parsed,
+        reminderMin: clampQuarter(Number(parsed.reminderMin ?? 540)),
+      };
+    } catch {
+      return { ...DEFAULTS };
+    }
+  }
+
+  let userState = loadState();
+  let demoActive = false;
+  let demoState = null;
+  let demoStart = 0;
+
+  function activeState() {
+    return demoActive && demoState ? demoState : userState;
+  }
+
+  function saveState() {
+    if (demoActive) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(userState));
+    } catch {
+      // Ignore private-mode storage errors
+    }
+  }
+
+  const announceEl = document.getElementById("liveAnnounce");
+  function announce(msg) {
+    announceEl.textContent = "";
+    requestAnimationFrame(() => { announceEl.textContent = msg; });
+  }
+
+  // Subtle Web Audio tactile feedback (silenced by Mute alerts)
+  let audioCtx = null;
+  function playTone(freq, dur = 0.06, type = "sine", gainVal = 0.045) {
+    if (userState.muted || (demoActive && demoState && demoState.muted)) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch {
+      // Audio unavailable
+    }
+  }
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeOutCubic(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
+  function clampQuarter(m) {
+    const snapped = Math.round(m / 15) * 15;
+    return clamp(snapped, 0, 1425);
+  }
+
+  // Manual user interaction always stops demo playback first
+  function ensureManual() {
+    if (demoActive) stopDemo();
+  }
+
+  // =========================================================================
+  // 1. SEND MAIL
+  // =========================================================================
+  const sendBtn = document.getElementById("sendBtn");
+  const sendText = document.getElementById("sendText");
+  const sendPlane = document.getElementById("sendPlane");
+  const sendTrail = document.getElementById("sendTrail");
+  const sendCheck = document.getElementById("sendCheck");
+
+  let sendAnim = { p: userState.sent ? 1 : 0, target: userState.sent ? 1 : 0 };
+
+  sendBtn.addEventListener("click", () => {
+    ensureManual();
+    userState.sent = !userState.sent;
+    saveState();
+    playTone(userState.sent ? 620 : 420, 0.08);
+    announce(userState.sent ? "Mail sent" : "Ready to send");
+  });
+
+  function updateSend(dt) {
+    const s = activeState();
+    sendAnim.target = s.sent ? 1 : 0;
+    const speed = reducedMotion.matches ? 20 : 2.3;
+    if (sendAnim.p < sendAnim.target) sendAnim.p = Math.min(sendAnim.target, sendAnim.p + dt * speed);
+    else if (sendAnim.p > sendAnim.target) sendAnim.p = Math.max(sendAnim.target, sendAnim.p - dt * speed * 1.6);
+
+    const p = sendAnim.p;
+    sendBtn.setAttribute("aria-pressed", String(s.sent));
+    sendText.textContent = p > 0.55 ? "Sent" : "Send";
+    sendText.style.color = p > 0.55 ? "#16a34a" : "";
+
+    // Curved rising Bézier flight from (18,44) -> ctrl (52,14) -> (108,10)
+    const flight = clamp(p / 0.55, 0, 1);
+    const ft = easeOutCubic(flight);
+    const bx = (1 - ft) * (1 - ft) * 18 + 2 * (1 - ft) * ft * 52 + ft * ft * 108;
+    const by = (1 - ft) * (1 - ft) * 44 + 2 * (1 - ft) * ft * 14 + ft * ft * 10;
+    const planeOpacity = flight < 0.85 ? 1 : 1 - (flight - 0.85) / 0.15;
+    sendPlane.setAttribute("transform", `translate(${bx.toFixed(1)}, ${by.toFixed(1)}) rotate(${(-18 * ft).toFixed(1)}) scale(${(1 - 0.25 * ft).toFixed(2)})`);
+    sendPlane.setAttribute("opacity", p > 0.6 ? "0" : planeOpacity.toFixed(2));
+
+    const trailOp = flight > 0.05 && flight < 0.95 ? Math.sin(flight * Math.PI) : 0;
+    sendTrail.setAttribute("opacity", trailOp.toFixed(2));
+
+    const chk = clamp((p - 0.5) / 0.5, 0, 1);
+    sendCheck.setAttribute("stroke-dashoffset", (30 * (1 - easeOutCubic(chk))).toFixed(1));
+  }
+
+  // =========================================================================
+  // 2. SWIPE TO ARCHIVE
+  // =========================================================================
+  const swipeWrap = document.getElementById("swipeWrap");
+  const swipeCard = document.getElementById("swipeCard");
+  const archivedBar = document.getElementById("archivedBar");
+  const archiveUndo = document.getElementById("archiveUndo");
+
+  let swipeDrag = { active: false, startX: 0, dx: 0, lastX: 0, lastT: 0, vx: 0, moved: false };
+  let swipeOffset = 0;
+
+  swipeCard.addEventListener("pointerdown", (e) => {
+    ensureManual();
+    if (userState.archived) return;
+    swipeDrag = { active: true, startX: e.clientX, dx: 0, lastX: e.clientX, lastT: performance.now(), vx: 0, moved: false };
+    swipeCard.setPointerCapture(e.pointerId);
+  });
+
+  swipeCard.addEventListener("pointermove", (e) => {
+    if (!swipeDrag.active) return;
+    const now = performance.now();
+    const dtMs = Math.max(1, now - swipeDrag.lastT);
+    swipeDrag.vx = (e.clientX - swipeDrag.lastX) / dtMs;
+    swipeDrag.lastX = e.clientX;
+    swipeDrag.lastT = now;
+    const rawDx = e.clientX - swipeDrag.startX;
+    if (Math.abs(rawDx) > 5) swipeDrag.moved = true;
+    swipeDrag.dx = clamp(rawDx, -swipeWrap.clientWidth, 0);
+    swipeOffset = swipeDrag.dx;
+  });
+
+  function finishSwipe() {
+    if (!swipeDrag.active) return;
+    const w = swipeWrap.clientWidth || 240;
+    const committed = !swipeDrag.moved || Math.abs(swipeDrag.dx) >= w / 3 || swipeDrag.vx < -0.45;
+    swipeDrag.active = false;
+    if (committed) {
+      userState.archived = true;
+      saveState();
+      playTone(520, 0.07);
+      announce("Thread archived");
+    }
+  }
+
+  swipeCard.addEventListener("pointerup", finishSwipe);
+  swipeCard.addEventListener("pointercancel", () => { swipeDrag.active = false; });
+  swipeCard.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ensureManual();
+      userState.archived = true;
+      saveState();
+      playTone(520, 0.07);
+      announce("Thread archived");
+    }
+  });
+
+  archiveUndo.addEventListener("click", () => {
+    ensureManual();
+    userState.archived = false;
+    swipeOffset = 0;
+    saveState();
+    playTone(390, 0.06);
+    announce("Archive undone");
+  });
+
+  function updateSwipe(dt) {
+    const s = activeState();
+    const w = swipeWrap.clientWidth || 240;
+    if (s.archived) {
+      swipeOffset = lerp(swipeOffset, -w, reducedMotion.matches ? 1 : Math.min(1, dt * 14));
+      archivedBar.hidden = false;
+      swipeCard.style.pointerEvents = "none";
+      swipeCard.style.opacity = Math.abs(swipeOffset) > w * 0.85 ? "0" : "1";
+    } else {
+      archivedBar.hidden = true;
+      swipeCard.style.pointerEvents = "";
+      swipeCard.style.opacity = "1";
+      if (!swipeDrag.active) {
+        const target = demoActive && demoState && demoState._swipePreview ? demoState._swipePreview : 0;
+        swipeOffset = lerp(swipeOffset, target, reducedMotion.matches ? 1 : Math.min(1, dt * 14));
+      }
+    }
+    swipeCard.style.transform = `translate3d(${swipeOffset.toFixed(1)}px, 0, 0)`;
+  }
+
+  // =========================================================================
+  // 3. STAR A THREAD
+  // =========================================================================
+  const starBtn = document.getElementById("starBtn");
+  const starPath = document.getElementById("starPath");
+  const starBurst = document.getElementById("starBurst");
+  const starStrip = document.getElementById("starStrip");
+
+  let starAnim = { p: userState.starred ? 1 : 0, burst: 0, lastStarred: userState.starred };
+
+  starBtn.addEventListener("click", () => {
+    ensureManual();
+    userState.starred = !userState.starred;
+    saveState();
+    playTone(userState.starred ? 740 : 440, 0.07);
+    announce(userState.starred ? "Starred, 24 stars" : "Unstarred, 23 stars");
+  });
+
+  function updateStar(dt) {
+    const s = activeState();
+    if (s.starred && !starAnim.lastStarred) starAnim.burst = 1;
+    starAnim.lastStarred = s.starred;
+
+    const target = s.starred ? 1 : 0;
+    starAnim.p = lerp(starAnim.p, target, reducedMotion.matches ? 1 : Math.min(1, dt * 12));
+    if (starAnim.burst > 0) starAnim.burst = Math.max(0, starAnim.burst - dt * (reducedMotion.matches ? 10 : 3.2));
+
+    starBtn.setAttribute("aria-pressed", String(s.starred));
+    starBtn.setAttribute("aria-label", s.starred ? "Unstar thread, 24 stars" : "Star thread, 23 stars");
+
+    const tilt = Math.sin(starAnim.p * Math.PI) * -14;
+    const scale = 1 + Math.sin(starAnim.p * Math.PI) * 0.14;
+    starPath.setAttribute("transform", `translate(18 18) rotate(${tilt.toFixed(1)}) scale(${scale.toFixed(2)}) translate(-18 -18)`);
+    starPath.setAttribute("fill", starAnim.p > 0.35 ? "#f59e0b" : "none");
+    starPath.setAttribute("stroke", starAnim.p > 0.35 ? "#d97706" : "#5a6c8a");
+
+    const b = starAnim.burst;
+    starBurst.setAttribute("opacity", (b > 0 ? Math.sin(b * Math.PI) : 0).toFixed(2));
+    const bs = 0.75 + (1 - b) * 0.45;
+    starBurst.setAttribute("transform", `translate(18 18) scale(${bs.toFixed(2)}) translate(-18 -18)`);
+
+    starStrip.style.transform = `translate3d(0, ${(-28 * starAnim.p).toFixed(2)}px, 0)`;
+  }
+
+  // =========================================================================
+  // 4. PIN TO TOP
+  // =========================================================================
+  const rowMaya = document.getElementById("rowMaya");
+  const rowNoah = document.getElementById("rowNoah");
+  const pinSvg = document.getElementById("pinSvg");
+
+  let pinAnim = { p: userState.pinned ? 1 : 0 };
+
+  rowNoah.addEventListener("click", () => {
+    ensureManual();
+    userState.pinned = !userState.pinned;
+    saveState();
+    playTone(userState.pinned ? 580 : 410, 0.06);
+    announce(userState.pinned ? "Noah Reed pinned to top" : "Pin removed");
+  });
+
+  function updatePin(dt) {
+    const s = activeState();
+    const target = s.pinned ? 1 : 0;
+    pinAnim.p = lerp(pinAnim.p, target, reducedMotion.matches ? 1 : Math.min(1, dt * 11));
+    const p = pinAnim.p;
+    const lift = Math.sin(p * Math.PI) * 1.045;
+    const noahY = lerp(56, 0, p);
+    const mayaY = lerp(0, 56, p);
+
+    rowNoah.setAttribute("aria-pressed", String(s.pinned));
+    rowNoah.style.zIndex = p > 0.02 ? "3" : "2";
+    rowNoah.style.transform = `translate3d(0, ${noahY.toFixed(1)}px, 0) scale(${(p > 0.02 && p < 0.98 ? lift : 1).toFixed(3)})`;
+    rowMaya.style.transform = `translate3d(0, ${mayaY.toFixed(1)}px, 0)`;
+
+    const rot = lerp(35, 0, p);
+    pinSvg.style.transform = `rotate(${rot.toFixed(1)}deg)`;
+    pinSvg.style.color = p > 0.45 ? "#345fec" : "#5a6c8a";
+  }
+
+  // =========================================================================
+  // 5. DRAG TO FOLDER
+  // =========================================================================
+  const dragStage = document.getElementById("dragStage");
+  const pdfDoc = document.getElementById("pdfDoc");
+  const folderBtn = document.getElementById("folderBtn");
+  const folderFlap = document.getElementById("folderFlap");
+  const folderPaper = document.getElementById("folderPaper");
+  const folderCount = document.getElementById("folderCount");
+
+  let docDrag = { active: false, startX: 0, startY: 0, x: 0, y: 0, moved: false, over: false };
+  let docPos = { x: 0, y: 0 };
+  let folderAnim = { p: userState.filed ? 1 : 0, flap: 0 };
+
+  function isOverFolder(clientX, clientY) {
+    const r = folderBtn.getBoundingClientRect();
+    return clientX >= r.left - 18 && clientX <= r.right + 18 && clientY >= r.top - 18 && clientY <= r.bottom + 18;
+  }
+
+  pdfDoc.addEventListener("pointerdown", (e) => {
+    ensureManual();
+    if (userState.filed) return;
+    docDrag = { active: true, startX: e.clientX, startY: e.clientY, x: 0, y: 0, moved: false, over: false };
+    pdfDoc.setPointerCapture(e.pointerId);
+  });
+
+  pdfDoc.addEventListener("pointermove", (e) => {
+    if (!docDrag.active) return;
+    const dx = e.clientX - docDrag.startX;
+    const dy = e.clientY - docDrag.startY;
+    if (Math.hypot(dx, dy) > 6) docDrag.moved = true;
+    docDrag.x = dx;
+    docDrag.y = dy;
+    docPos.x = dx;
+    docPos.y = dy;
+    docDrag.over = isOverFolder(e.clientX, e.clientY);
+  });
+
+  function endDocDrag(e) {
+    if (!docDrag.active) return;
+    const hit = !docDrag.moved || isOverFolder(e.clientX, e.clientY);
+    docDrag.active = false;
+    docDrag.over = false;
+    if (hit) {
+      userState.filed = true;
+      saveState();
+      playTone(640, 0.08);
+      announce("Document filed, 4 files");
+    } else {
+      playTone(280, 0.05);
+      announce("Missed folder, document returned");
+    }
+  }
+
+  pdfDoc.addEventListener("pointerup", endDocDrag);
+  pdfDoc.addEventListener("pointercancel", () => { docDrag.active = false; docDrag.over = false; });
+  pdfDoc.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ensureManual();
+      userState.filed = true;
+      saveState();
+      playTone(640, 0.08);
+      announce("Document filed, 4 files");
+    }
+  });
+
+  folderBtn.addEventListener("click", () => {
+    ensureManual();
+    if (userState.filed) {
+      userState.filed = false;
+      docPos.x = 0;
+      docPos.y = 0;
+      saveState();
+      playTone(400, 0.06);
+      announce("Document restored, 3 files");
+    }
+  });
+
+  function updateFolder(dt) {
+    const s = activeState();
+    const targetP = s.filed ? 1 : 0;
+    folderAnim.p = lerp(folderAnim.p, targetP, reducedMotion.matches ? 1 : Math.min(1, dt * 10));
+    const wantFlap = docDrag.over || (folderAnim.p > 0.05 && folderAnim.p < 0.92) ? 1 : 0;
+    folderAnim.flap = lerp(folderAnim.flap, wantFlap, reducedMotion.matches ? 1 : Math.min(1, dt * 14));
+
+    if (!docDrag.active) {
+      const targetX = s.filed ? 92 : 0;
+      const targetY = s.filed ? 4 : 0;
+      docPos.x = lerp(docPos.x, targetX, reducedMotion.matches ? 1 : Math.min(1, dt * 12));
+      docPos.y = lerp(docPos.y, targetY, reducedMotion.matches ? 1 : Math.min(1, dt * 12));
+    }
+
+    const docScale = s.filed ? lerp(1, 0.45, folderAnim.p) : (docDrag.active ? 1.06 : 1);
+    const docOp = s.filed ? clamp(1 - folderAnim.p * 1.4, 0, 1) : 1;
+    pdfDoc.style.transform = `translate3d(${docPos.x.toFixed(1)}px, ${docPos.y.toFixed(1)}px, 0) scale(${docScale.toFixed(2)})`;
+    pdfDoc.style.opacity = docOp.toFixed(2);
+    pdfDoc.style.pointerEvents = s.filed ? "none" : "";
+
+    const centerShift = -(dragStage.clientWidth / 2 - 66) * folderAnim.p;
+    folderBtn.style.transform = `translate3d(${centerShift.toFixed(1)}px, 0, 0)`;
+    folderFlap.style.transform = `scaleY(${(1 - folderAnim.flap * 0.24).toFixed(2)}) skewX(${(-8 * folderAnim.flap).toFixed(1)}deg)`;
+    folderPaper.setAttribute("opacity", (folderAnim.p > 0.35 ? 1 : 0).toString());
+    folderCount.textContent = s.filed ? "4 files" : "3 files";
+    folderBtn.setAttribute("aria-label", s.filed ? "Folder with 4 files, activate to restore PDF" : "Folder with 3 files");
+  }
+
+  // =========================================================================
+  // 6. MUTE ALERTS
+  // =========================================================================
+  const muteSwitch = document.getElementById("muteSwitch");
+  const muteFill = document.getElementById("muteFill");
+  const muteThumb = document.getElementById("muteThumb");
+  const wave1 = document.getElementById("wave1");
+  const wave2 = document.getElementById("wave2");
+  const muteCross = document.getElementById("muteCross");
+
+  const MUTE_TRAVEL = 82; // 146 - 54 - 10
+  let muteDrag = { active: false, startX: 0, startPos: 0, moved: false };
+  let mutePos = userState.muted ? 0 : MUTE_TRAVEL;
+
+  muteSwitch.addEventListener("pointerdown", (e) => {
+    ensureManual();
+    muteDrag = { active: true, startX: e.clientX, startPos: mutePos, moved: false };
+    muteSwitch.setPointerCapture(e.pointerId);
+  });
+
+  muteSwitch.addEventListener("pointermove", (e) => {
+    if (!muteDrag.active) return;
+    const dx = e.clientX - muteDrag.startX;
+    if (Math.abs(dx) > 4) muteDrag.moved = true;
+    mutePos = clamp(muteDrag.startPos + dx, 0, MUTE_TRAVEL);
+  });
+
+  function endMuteDrag() {
+    if (!muteDrag.active) return;
+    const wasMoved = muteDrag.moved;
+    muteDrag.active = false;
+    if (!wasMoved) {
+      userState.muted = !userState.muted;
+    } else {
+      userState.muted = mutePos < MUTE_TRAVEL / 2;
+    }
+    saveState();
+    if (!userState.muted) playTone(560, 0.06);
+    announce(userState.muted ? "Alerts muted" : "Alerts enabled");
+  }
+
+  muteSwitch.addEventListener("pointerup", endMuteDrag);
+  muteSwitch.addEventListener("pointercancel", () => { muteDrag.active = false; });
+  muteSwitch.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      ensureManual();
+      userState.muted = !userState.muted;
+      saveState();
+      if (!userState.muted) playTone(560, 0.06);
+      announce(userState.muted ? "Alerts muted" : "Alerts enabled");
+    }
+  });
+
+  function updateMute(dt) {
+    const s = activeState();
+    if (!muteDrag.active) {
+      const target = s.muted ? 0 : MUTE_TRAVEL;
+      mutePos = lerp(mutePos, target, reducedMotion.matches ? 1 : Math.min(1, dt * 16));
+    }
+    const ratio = mutePos / MUTE_TRAVEL; // 1 = Alerts, 0 = Muted
+    muteThumb.style.transform = `translate3d(${mutePos.toFixed(1)}px, 0, 0)`;
+    muteFill.style.opacity = (ratio * 0.92).toFixed(2);
+    muteSwitch.setAttribute("aria-checked", String(!s.muted));
+    muteSwitch.setAttribute("aria-label", s.muted ? "Alerts muted" : "Alerts enabled");
+
+    wave1.setAttribute("opacity", clamp((ratio - 0.25) / 0.5, 0, 1).toFixed(2));
+    wave2.setAttribute("opacity", clamp((ratio - 0.5) / 0.5, 0, 1).toFixed(2));
+    muteCross.setAttribute("stroke-dashoffset", (18 * clamp(ratio * 1.4, 0, 1)).toFixed(1));
+  }
+
+  // =========================================================================
+  // 7. CHANGE LABEL
+  // =========================================================================
+  const labelTray = document.getElementById("labelTray");
+  const LABELS = [
+    { name: "Work", color: "#345fec" },
+    { name: "Later", color: "#f97316" },
+    { name: "Travel", color: "#8b5cf6" },
+  ];
+  let labelOpen = false;
+
+  function renderLabelTray() {
+    const s = activeState();
+    const open = demoActive && demoState ? Boolean(demoState._labelOpen) : labelOpen;
+    labelTray.className = `label-tray ${open ? "is-open" : "is-closed"}`;
+    labelTray.innerHTML = "";
+
+    if (!open) {
+      const cur = LABELS.find((l) => l.name === s.label) || LABELS[0];
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "label-opt";
+      btn.setAttribute("aria-expanded", "false");
+      btn.setAttribute("aria-label", `Label ${cur.name}, activate to change`);
+      btn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="${cur.color}" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5" fill="#fff"/></svg>
+        <span>${cur.name}</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      `;
+      btn.addEventListener("click", () => {
+        ensureManual();
+        labelOpen = true;
+        renderLabelTray();
+        playTone(500, 0.05);
+        const sel = labelTray.querySelector('[aria-checked="true"]');
+        if (sel) sel.focus();
+      });
+      labelTray.appendChild(btn);
+    } else {
+      LABELS.forEach((item, idx) => {
+        const selected = item.name === s.label;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.role = "radio";
+        btn.className = `label-opt ${selected ? "is-selected" : ""}`;
+        btn.setAttribute("aria-checked", String(selected));
+        btn.innerHTML = `<span class="label-dot" style="background:${item.color}"></span><span>${item.name}</span>`;
+        btn.addEventListener("click", () => {
+          ensureManual();
+          userState.label = item.name;
+          labelOpen = false;
+          saveState();
+          renderLabelTray();
+          playTone(620, 0.06);
+          announce(`Label changed to ${item.name}`);
+          const trigger = labelTray.querySelector("button");
+          if (trigger) trigger.focus();
+        });
+        btn.addEventListener("keydown", (e) => {
+          const btns = [...labelTray.querySelectorAll("button")];
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+            e.preventDefault();
+            btns[(idx + 1) % btns.length].focus();
+          } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+            e.preventDefault();
+            btns[(idx - 1 + btns.length) % btns.length].focus();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            labelOpen = false;
+            renderLabelTray();
+          }
+        });
+        labelTray.appendChild(btn);
+      });
+    }
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    if (labelOpen && !labelTray.contains(e.target)) {
+      labelOpen = false;
+      renderLabelTray();
+    }
+  });
+
+  renderLabelTray();
+
+  // =========================================================================
+  // 8. MARK ALL READ
+  // =========================================================================
+  const readBtn = document.getElementById("readBtn");
+  const envBack1 = document.getElementById("envBack1");
+  const envBack2 = document.getElementById("envBack2");
+  const envLetter = document.getElementById("envLetter");
+  const envFlap = document.getElementById("envFlap");
+  const readBadgeBg = document.getElementById("readBadgeBg");
+  const readBadgeNum = document.getElementById("readBadgeNum");
+  const readBadgeChk = document.getElementById("readBadgeChk");
+
+  let readAnim = { p: userState.readAll ? 1 : 0 };
+
+  readBtn.addEventListener("click", () => {
+    ensureManual();
+    userState.readAll = !userState.readAll;
+    saveState();
+    playTone(userState.readAll ? 660 : 420, 0.07);
+    announce(userState.readAll ? "All messages marked read" : "3 unread messages");
+  });
+
+  function updateRead(dt) {
+    const s = activeState();
+    const target = s.readAll ? 1 : 0;
+    readAnim.p = lerp(readAnim.p, target, reducedMotion.matches ? 1 : Math.min(1, dt * 10));
+    const p = readAnim.p;
+
+    readBtn.setAttribute("aria-pressed", String(s.readAll));
+    readBtn.setAttribute("aria-label", s.readAll ? "All messages read, activate to mark unread" : "Mark 3 unread messages as read");
+
+    envBack1.setAttribute("transform", `translate(${(-4 * p).toFixed(1)}, ${(-3 * p).toFixed(1)}) rotate(${(-4 * p).toFixed(1)} 43 40)`);
+    envBack2.setAttribute("transform", `translate(${(4 * p).toFixed(1)}, ${(-6 * p).toFixed(1)}) rotate(${(5 * p).toFixed(1)} 43 40)`);
+    // Hinge front flap upward cleanly using scaleY flip around top edge (y=26)
+    const flapScale = lerp(1, -0.82, p);
+    envFlap.setAttribute("transform", `translate(43 26) scale(1 ${flapScale.toFixed(2)}) translate(-43 -26)`);
+
+    const letterY = lerp(12, -8, p);
+    envLetter.setAttribute("transform", `translate(0, ${letterY.toFixed(1)})`);
+    envLetter.setAttribute("opacity", clamp((p - 0.2) / 0.5, 0, 1).toFixed(2));
+
+    const isCheck = p > 0.5;
+    readBadgeBg.setAttribute("fill", isCheck ? "#16a34a" : "#dc2626");
+    readBadgeNum.setAttribute("opacity", isCheck ? "0" : "1");
+    readBadgeChk.setAttribute("opacity", isCheck ? "1" : "0");
+  }
+
+  // =========================================================================
+  // 9. SET A REMINDER
+  // =========================================================================
+  const reminderKey = document.getElementById("reminderKey");
+  const clockHour = document.getElementById("clockHour");
+  const clockMin = document.getElementById("clockMin");
+  const remTime = document.getElementById("remTime");
+  const remAmPm = document.getElementById("remAmPm");
+  const remUp = document.getElementById("remUp");
+  const remDown = document.getElementById("remDown");
+
+  let remDrag = { active: false, startY: 0, startMin: 540 };
+  let remDisplayMin = userState.reminderMin;
+
+  function formatMinutes(total) {
+    const m = clamp(Math.round(total), 0, 1425);
+    const h24 = Math.floor(m / 60);
+    const mins = m % 60;
+    const ampm = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return { text: `${h12}:${String(mins).padStart(2, "0")}`, ampm };
+  }
+
+  function stepReminder(delta) {
+    ensureManual();
+    userState.reminderMin = clampQuarter(userState.reminderMin + delta);
+    saveState();
+    playTone(delta > 0 ? 580 : 460, 0.04);
+    const f = formatMinutes(userState.reminderMin);
+    announce(`Reminder set to ${f.text} ${f.ampm}`);
+  }
+
+  remUp.addEventListener("click", (e) => { e.stopPropagation(); stepReminder(15); });
+  remDown.addEventListener("click", (e) => { e.stopPropagation(); stepReminder(-15); });
+
+  reminderKey.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    ensureManual();
+    remDrag = { active: true, startY: e.clientY, startMin: userState.reminderMin };
+    reminderKey.setPointerCapture(e.pointerId);
+  });
+
+  reminderKey.addEventListener("pointermove", (e) => {
+    if (!remDrag.active) return;
+    const dy = remDrag.startY - e.clientY; // drag up increases time
+    const deltaMin = (dy / 24) * 15;
+    remDisplayMin = clamp(remDrag.startMin + deltaMin, 0, 1425);
+  });
+
+  function endRemDrag() {
+    if (!remDrag.active) return;
+    remDrag.active = false;
+    userState.reminderMin = clampQuarter(remDisplayMin);
+    saveState();
+    playTone(520, 0.04);
+    const f = formatMinutes(userState.reminderMin);
+    announce(`Reminder snapped to ${f.text} ${f.ampm}`);
+  }
+
+  reminderKey.addEventListener("pointerup", endRemDrag);
+  reminderKey.addEventListener("pointercancel", endRemDrag);
+  reminderKey.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") { e.preventDefault(); stepReminder(15); }
+    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") { e.preventDefault(); stepReminder(-15); }
+  });
+
+  function updateReminder(dt) {
+    const s = activeState();
+    if (!remDrag.active) {
+      remDisplayMin = lerp(remDisplayMin, s.reminderMin, reducedMotion.matches ? 1 : Math.min(1, dt * 16));
+    }
+    const snappedForLabel = clampQuarter(remDisplayMin);
+    const f = formatMinutes(snappedForLabel);
+    remTime.textContent = f.text;
+    remAmPm.textContent = f.ampm;
+    reminderKey.setAttribute("aria-valuenow", String(s.reminderMin));
+    reminderKey.setAttribute("aria-valuetext", `${f.text} ${f.ampm}`);
+
+    const minAngle = (remDisplayMin % 60) * 6;
+    const hourAngle = ((remDisplayMin / 60) % 12) * 30;
+    clockMin.setAttribute("transform", `rotate(${minAngle.toFixed(1)} 18 18)`);
+    clockHour.setAttribute("transform", `rotate(${hourAngle.toFixed(1)} 18 18)`);
+  }
+
+  // =========================================================================
+  // 10. DOWNLOAD A FILE
+  // =========================================================================
+  const dlBtn = document.getElementById("dlBtn");
+  const dlSub = document.getElementById("dlSub");
+  const dlRing = document.getElementById("dlRing");
+  const dlArrow = document.getElementById("dlArrow");
+  const dlCheck = document.getElementById("dlCheck");
+
+  let dlAnim = { p: userState.downloaded ? 1 : 0, running: false };
+
+  function triggerLocalBlobDownload() {
+    const content = [
+      "Brief.txt — Inbox Micro-Interactions Sample",
+      "-------------------------------------------",
+      "Project: Q4 Product Launch Brief",
+      "Owner: Maya Chen",
+      "Status: Ready for review",
+    ].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Brief.txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  dlBtn.addEventListener("click", () => {
+    ensureManual();
+    if (dlAnim.running) return;
+    if (userState.downloaded) {
+      userState.downloaded = false;
+      dlAnim.p = 0;
+      saveState();
+      playTone(400, 0.05);
+      announce("Download reset");
+      return;
+    }
+    triggerLocalBlobDownload();
+    userState.downloaded = true;
+    dlAnim.p = 0;
+    dlAnim.running = true;
+    saveState();
+    playTone(540, 0.07);
+    announce("Brief.txt downloaded");
+  });
+
+  function updateDownload(dt) {
+    const s = activeState();
+    const target = s.downloaded ? 1 : 0;
+    if (target === 1 && dlAnim.p < 1) {
+      dlAnim.p = Math.min(1, dlAnim.p + dt * (reducedMotion.matches ? 20 : 1.35));
+      if (dlAnim.p >= 1) dlAnim.running = false;
+    } else if (target === 0) {
+      dlAnim.p = Math.max(0, dlAnim.p - dt * 6);
+      dlAnim.running = false;
+    }
+
+    const p = dlAnim.p;
+    const ringP = clamp(p / 0.78, 0, 1);
+    dlRing.setAttribute("stroke-dashoffset", (81.7 * (1 - easeOutCubic(ringP))).toFixed(1));
+    dlRing.setAttribute("stroke", p > 0.85 ? "#16a34a" : "#345fec");
+
+    const arrowDrop = clamp(p / 0.35, 0, 1);
+    dlArrow.setAttribute("transform", `translate(0, ${(arrowDrop * 9).toFixed(1)})`);
+    dlArrow.setAttribute("opacity", (1 - arrowDrop).toFixed(2));
+
+    const chkP = clamp((p - 0.72) / 0.28, 0, 1);
+    dlCheck.setAttribute("stroke-dashoffset", (20 * (1 - easeOutCubic(chkP))).toFixed(1));
+    dlSub.textContent = p > 0.85 ? "Downloaded" : p > 0.05 ? "Saving…" : "1.2 KB · Ready";
+    dlSub.style.color = p > 0.85 ? "#16a34a" : "";
+  }
+
+  // =========================================================================
+  // 11. SHOW RECIPIENTS
+  // =========================================================================
+  const recipBtn = document.getElementById("recipBtn");
+  const recipList = document.getElementById("recipList");
+  const recipPlus = document.getElementById("recipPlus");
+
+  const RECIPIENTS = [
+    { name: "Maya", bg: "#fde68a", shirt: "#345fec", skin: "#fed7aa" },
+    { name: "Noah", bg: "#bfdbfe", shirt: "#253552", skin: "#fde68a" },
+    { name: "Lina", bg: "#fbcfe8", shirt: "#be185d", skin: "#fed7aa" },
+    { name: "Finn", bg: "#bbf7d0", shirt: "#15803d", skin: "#fde68a" },
+    { name: "Zoe",  bg: "#ddd6fe", shirt: "#6d28d9", skin: "#fed7aa" },
+  ];
+
+  const recipEls = RECIPIENTS.map((r) => {
+    const el = document.createElement("div");
+    el.className = "recip-item";
+    el.innerHTML = `
+      <span class="recip-circle">
+        <svg width="100%" height="100%" viewBox="0 0 36 36" aria-hidden="true">
+          <circle cx="18" cy="18" r="18" fill="${r.bg}"/>
+          <circle cx="18" cy="14" r="5.5" fill="${r.skin}"/>
+          <path d="M7 33 C8 24, 28 24, 29 33" fill="${r.shirt}"/>
+        </svg>
+      </span>
+      <span class="recip-name">${r.name}</span>
+    `;
+    recipList.appendChild(el);
+    return el;
+  });
+
+  let recipState = { openedAt: 0, open: userState.recipientsOpen, progress: RECIPIENTS.map(() => userState.recipientsOpen ? 1 : 0) };
+
+  recipBtn.addEventListener("click", () => {
+    ensureManual();
+    userState.recipientsOpen = !userState.recipientsOpen;
+    saveState();
+    playTone(userState.recipientsOpen ? 600 : 430, 0.06);
+    announce(userState.recipientsOpen ? "Showing Maya, Noah, Lina, Finn, and Zoe" : "Recipients collapsed");
+  });
+
+  function updateRecipients(now, dt) {
+    const s = activeState();
+    if (s.recipientsOpen !== recipState.open) {
+      recipState.open = s.recipientsOpen;
+      recipState.openedAt = now;
+    }
+    const mobile = window.innerWidth <= 480;
+    const spreadStep = mobile ? 35 : 48;
+    const closedOffsets = [-34, -12, 10, 10, 10];
+
+    recipBtn.setAttribute("aria-expanded", String(s.recipientsOpen));
+
+    recipEls.forEach((el, idx) => {
+      const delay = idx * 25; // ~25ms stagger
+      const elapsed = now - recipState.openedAt;
+      const ready = reducedMotion.matches || elapsed >= delay;
+      const target = s.recipientsOpen ? 1 : 0;
+      if (ready) {
+        recipState.progress[idx] = lerp(recipState.progress[idx], target, reducedMotion.matches ? 1 : Math.min(1, dt * 13));
+      }
+      const p = recipState.progress[idx];
+      const targetX = (idx - 2) * spreadStep;
+      const x = lerp(closedOffsets[idx], targetX, p);
+      const hiddenWhenClosed = idx >= 3;
+      const op = hiddenWhenClosed ? p : 1;
+      el.style.transform = `translate3d(calc(-50% + ${x.toFixed(1)}px), 0, 0) scale(${(hiddenWhenClosed ? 0.65 + 0.35 * p : 1).toFixed(2)})`;
+      el.style.opacity = op.toFixed(2);
+      el.style.zIndex = String(5 - idx);
+      const nameEl = el.querySelector(".recip-name");
+      nameEl.style.opacity = clamp((p - 0.35) / 0.65, 0, 1).toFixed(2);
+    });
+
+    const p0 = recipState.progress[0];
+    const plusX = lerp(34, 60, p0);
+    recipPlus.style.transform = `translate3d(calc(-50% + ${plusX.toFixed(1)}px), 0, 0) scale(${(1 - 0.4 * p0).toFixed(2)})`;
+    recipPlus.style.opacity = clamp(1 - p0 * 1.5, 0, 1).toFixed(2);
+  }
+
+  // =========================================================================
+  // 12. DELETE A DRAFT (900ms sustained hold)
+  // =========================================================================
+  const delBtn = document.getElementById("delBtn");
+  const delFill = document.getElementById("delFill");
+  const delDone = document.getElementById("delDone");
+  const delUndo = document.getElementById("delUndo");
+  const delLids = [...document.querySelectorAll(".del-lid")];
+
+  const HOLD_MS = 900;
+  let hold = { active: false, start: 0, p: 0, pointerId: null, originX: 0, originY: 0 };
+
+  function cancelHold() {
+    if (!hold.active) return;
+    hold.active = false;
+    hold.pointerId = null;
+    delBtn.classList.remove("is-pressed");
+  }
+
+  delBtn.addEventListener("pointerdown", (e) => {
+    ensureManual();
+    if (userState.deleted) return;
+    hold = { active: true, start: performance.now(), p: 0, pointerId: e.pointerId, originX: e.clientX, originY: e.clientY };
+    delBtn.classList.add("is-pressed");
+    delBtn.setPointerCapture(e.pointerId);
+  });
+
+  delBtn.addEventListener("pointermove", (e) => {
+    if (!hold.active) return;
+    const r = delBtn.getBoundingClientRect();
+    const out = e.clientX < r.left - 12 || e.clientX > r.right + 12 || e.clientY < r.top - 12 || e.clientY > r.bottom + 12;
+    if (out || Math.hypot(e.clientX - hold.originX, e.clientY - hold.originY) > 28) {
+      cancelHold();
+    }
+  });
+
+  delBtn.addEventListener("pointerup", cancelHold);
+  delBtn.addEventListener("pointercancel", cancelHold);
+  delBtn.addEventListener("blur", cancelHold);
+
+  delBtn.addEventListener("keydown", (e) => {
+    if ((e.key === " " || e.key === "Enter") && !e.repeat && !userState.deleted) {
+      e.preventDefault();
+      ensureManual();
+      hold = { active: true, start: performance.now(), p: 0, pointerId: null, originX: 0, originY: 0 };
+      delBtn.classList.add("is-pressed");
+    }
+  });
+
+  delBtn.addEventListener("keyup", (e) => {
+    if (e.key === " " || e.key === "Enter") cancelHold();
+  });
+
+  delUndo.addEventListener("click", () => {
+    ensureManual();
+    userState.deleted = false;
+    hold.p = 0;
+    saveState();
+    playTone(430, 0.06);
+    announce("Draft restored");
+  });
+
+  function updateDelete(now, dt) {
+    const s = activeState();
+    if (s.deleted) {
+      delBtn.hidden = true;
+      delDone.hidden = false;
+      return;
+    }
+    delBtn.hidden = false;
+    delDone.hidden = true;
+
+    if (demoActive && demoState && typeof demoState._holdP === "number") {
+      hold.p = demoState._holdP;
+      delBtn.classList.toggle("is-pressed", hold.p > 0.02);
+    } else if (hold.active) {
+      hold.p = clamp((now - hold.start) / HOLD_MS, 0, 1);
+      if (hold.p >= 1) {
+        hold.active = false;
+        delBtn.classList.remove("is-pressed");
+        userState.deleted = true;
+        saveState();
+        playTone(300, 0.1, "triangle", 0.06);
+        announce("Draft deleted");
+      }
+    } else {
+      hold.p = Math.max(0, hold.p - dt * 5);
+    }
+
+    const pct = (100 - hold.p * 100).toFixed(1);
+    delFill.style.clipPath = `inset(0 ${pct}% 0 0)`;
+    const tilt = hold.p * 28;
+    delLids.forEach((lid) => {
+      lid.style.transform = `rotate(${tilt.toFixed(1)}deg)`;
+    });
+  }
+
+  // =========================================================================
+  // DEMO PLAYBACK (10-second loop, preserves userState, never downloads)
+  // =========================================================================
+  const btnDemo = document.getElementById("btnDemo");
+  const demoLabel = document.getElementById("demoLabel");
+  const btnReset = document.getElementById("btnReset");
+  const demoPointer = document.getElementById("demoPointer");
+
+  let ptrPos = { x: 0, y: 0 };
+
+  function startDemo() {
+    demoActive = true;
+    demoStart = performance.now();
+    demoState = { ...DEFAULTS, muted: userState.muted, _labelOpen: false, _holdP: 0, _swipePreview: 0 };
+    btnDemo.classList.add("active");
+    btnDemo.setAttribute("aria-pressed", "true");
+    demoLabel.textContent = "Stop demos";
+    demoPointer.classList.add("visible");
+    renderLabelTray();
+    announce("Demo playback started");
+  }
+
+  function stopDemo() {
+    if (!demoActive) return;
+    demoActive = false;
+    demoState = null;
+    btnDemo.classList.remove("active");
+    btnDemo.setAttribute("aria-pressed", "false");
+    demoLabel.textContent = "Play demos";
+    demoPointer.classList.remove("visible", "down");
+    renderLabelTray();
+    announce("Demo playback stopped, your selections restored");
+  }
+
+  btnDemo.addEventListener("click", () => {
+    if (demoActive) stopDemo();
+    else startDemo();
+  });
+
+  btnReset.addEventListener("click", () => {
+    stopDemo();
+    userState = { ...DEFAULTS };
+    labelOpen = false;
+    swipeOffset = 0;
+    docPos = { x: 0, y: 0 };
+    hold.p = 0;
+    dlAnim.p = 0;
+    dlAnim.running = false;
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    renderLabelTray();
+    playTone(480, 0.06);
+    announce("All controls reset");
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && demoActive) {
+      e.preventDefault();
+      stopDemo();
+    }
+  });
+
+  let lastDemoStep = -1;
+  function updateDemo(now, dt) {
+    if (!demoActive || !demoState) return;
+    const elapsed = (now - demoStart) % 10000;
+    const t = elapsed / 1000; // 0..10s
+
+    // Reset demo cycle smoothly at loop start
+    if (t < 0.25 && lastDemoStep !== 0) {
+      lastDemoStep = 0;
+      demoState = { ...DEFAULTS, muted: userState.muted, _labelOpen: false, _holdP: 0, _swipePreview: 0 };
+      renderLabelTray();
+    }
+
+    let targetEl = sendBtn;
+    let isDown = false;
+
+    if (t < 1.2) {
+      targetEl = sendBtn;
+      isDown = t > 0.35 && t < 0.65;
+      if (t > 0.5) demoState.sent = true;
+    } else if (t < 2.2) {
+      targetEl = swipeCard;
+      isDown = t > 1.35 && t < 1.9;
+      demoState._swipePreview = t > 1.35 && t < 1.85 ? -100 * ((t - 1.35) / 0.5) : 0;
+      if (t > 1.85) demoState.archived = true;
+    } else if (t < 3.1) {
+      targetEl = starBtn;
+      isDown = t > 2.4 && t < 2.7;
+      if (t > 2.55) demoState.starred = true;
+    } else if (t < 4.0) {
+      targetEl = rowNoah;
+      isDown = t > 3.3 && t < 3.6;
+      if (t > 3.45) demoState.pinned = true;
+    } else if (t < 5.0) {
+      targetEl = folderBtn;
+      isDown = t > 4.2 && t < 4.6;
+      if (t > 4.45) demoState.filed = true;
+    } else if (t < 5.9) {
+      targetEl = labelTray;
+      if (t > 5.15 && t < 5.65 && !demoState._labelOpen) {
+        demoState._labelOpen = true;
+        renderLabelTray();
+      } else if (t >= 5.65 && demoState._labelOpen) {
+        demoState.label = "Travel";
+        demoState._labelOpen = false;
+        renderLabelTray();
+      }
+      isDown = t > 5.55 && t < 5.75;
+    } else if (t < 6.8) {
+      targetEl = readBtn;
+      isDown = t > 6.1 && t < 6.4;
+      if (t > 6.25) demoState.readAll = true;
+    } else if (t < 7.8) {
+      targetEl = reminderKey;
+      isDown = t > 7.0 && t < 7.55;
+      if (t > 7.1) demoState.reminderMin = 585; // 9:45 AM
+    } else if (t < 8.7) {
+      targetEl = recipBtn;
+      isDown = t > 8.0 && t < 8.3;
+      if (t > 8.15) demoState.recipientsOpen = true;
+    } else {
+      targetEl = delBtn;
+      isDown = t > 8.85 && t < 9.75;
+      demoState._holdP = clamp((t - 8.85) / 0.9, 0, 1);
+      if (demoState._holdP >= 0.99) demoState.deleted = true;
+      lastDemoStep = 9;
+    }
+
+    const rect = targetEl.getBoundingClientRect();
+    const tx = rect.left + rect.width / 2;
+    const ty = rect.top + rect.height / 2;
+    if (ptrPos.x === 0 && ptrPos.y === 0) { ptrPos.x = tx; ptrPos.y = ty; }
+    ptrPos.x = lerp(ptrPos.x, tx, Math.min(1, dt * 11));
+    ptrPos.y = lerp(ptrPos.y, ty, Math.min(1, dt * 11));
+    demoPointer.style.left = `${ptrPos.x.toFixed(1)}px`;
+    demoPointer.style.top = `${ptrPos.y.toFixed(1)}px`;
+    demoPointer.classList.toggle("down", isDown);
+  }
+
+  // =========================================================================
+  // MAIN ELAPSED-TIME RAF LOOP
+  // =========================================================================
+  let prev = performance.now();
+  function tick(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000));
+    prev = now;
+
+    updateDemo(now, dt);
+    updateSend(dt);
+    updateSwipe(dt);
+    updateStar(dt);
+    updatePin(dt);
+    updateFolder(dt);
+    updateMute(dt);
+    updateRead(dt);
+    updateReminder(dt);
+    updateDownload(dt);
+    updateRecipients(now, dt);
+    updateDelete(now, dt);
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

@@ -19,6 +19,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
@@ -45,10 +46,15 @@ import {
   filterContacts,
   formatPhone,
   groupContacts,
+  hasContactFilters,
   initialsOf,
   isLegacyLabel,
   labelsOf,
   toCsv,
+  type AddedFilter,
+  type ContactFilterOptions,
+  type EmailFilter,
+  type LastSeenFilter,
 } from "./contacts-logic";
 import ContactsGuide, {
   ADDRESS_BOOK_GUIDE_STEPS,
@@ -88,6 +94,10 @@ export function ContactsPage() {
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [labelFilter, setLabelFilter] = React.useState("");
+  const [emailFilter, setEmailFilter] = React.useState<EmailFilter>("any");
+  const [addedFilter, setAddedFilter] = React.useState<AddedFilter>("any");
+  const [lastSeenFilter, setLastSeenFilter] = React.useState<LastSeenFilter>("any");
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
 
   const [form, setForm] = React.useState<FormState>(null);
@@ -187,10 +197,43 @@ export function ContactsPage() {
     );
   }, [labelFilter, labels]);
 
-  const filtered = React.useMemo(
-    () => filterContacts(contacts ?? [], searchQuery, activeLabelFilter),
-    [contacts, searchQuery, activeLabelFilter],
+  const filterOptions = React.useMemo<ContactFilterOptions>(
+    () => ({
+      email: emailFilter,
+      added: addedFilter,
+      lastSeen: lastSeenFilter,
+    }),
+    [emailFilter, addedFilter, lastSeenFilter],
   );
+
+  const extraFiltersActive = hasContactFilters(filterOptions);
+  const activeFilterCount =
+    (activeLabelFilter ? 1 : 0) +
+    (emailFilter !== "any" ? 1 : 0) +
+    (addedFilter !== "any" ? 1 : 0) +
+    (lastSeenFilter !== "any" ? 1 : 0);
+
+  const filtered = React.useMemo(
+    () => filterContacts(contacts ?? [], searchQuery, activeLabelFilter, filterOptions),
+    [contacts, searchQuery, activeLabelFilter, filterOptions],
+  );
+
+  const activeFilterSummary = [
+    activeLabelFilter ? `label ${activeLabelFilter}` : "",
+    emailFilter === "with" ? "has email" : emailFilter === "without" ? "no email" : "",
+    addedFilter === "7d"
+      ? "added in the last 7 days"
+      : addedFilter === "30d"
+        ? "added in the last 30 days"
+        : addedFilter === "90d"
+          ? "added in the last 90 days"
+          : "",
+    lastSeenFilter === "seen"
+      ? "seen on WhatsApp"
+      : lastSeenFilter === "never"
+        ? "never seen on WhatsApp"
+        : "",
+  ].filter(Boolean);
 
   const groups = React.useMemo(() => groupContacts(filtered), [filtered]);
 
@@ -224,6 +267,9 @@ export function ContactsPage() {
   function clearFilters() {
     setSearchQuery("");
     setLabelFilter("");
+    setEmailFilter("any");
+    setAddedFilter("any");
+    setLastSeenFilter("any");
   }
 
   function handleSearchChange(value: string) {
@@ -306,49 +352,45 @@ export function ContactsPage() {
       <PageHeader
         actions={
           <div className="flex flex-wrap items-center gap-2" data-tour="address-actions">
-            <Button
+            <button
               disabled={filtered.length === 0}
               onClick={handleExport}
-              size="sm"
               title="Export the contacts currently shown as a CSV file"
               type="button"
-              variant="outline"
+              className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
             >
-              <Download />
+              <Download className="size-3.5" />
               Export
-            </Button>
+            </button>
             {canWrite ? (
               <>
-                <Button
+                <button
                   onClick={() => setImportOpen(true)}
-                  size="sm"
                   type="button"
-                  variant="outline"
+                  className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-[#3b69c7] active:scale-95"
                 >
-                  <FileSpreadsheet />
+                  <FileSpreadsheet className="size-3.5" />
                   Import CSV
-                </Button>
-                <Button
+                </button>
+                <button
                   onClick={() => setForm({ mode: "add" })}
-                  size="sm"
                   type="button"
-                  variant="brand"
+                  className="dash-glass-btn-orange inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
                 >
-                  <Plus />
+                  <Plus className="size-3.5" />
                   Add contact
-                </Button>
+                </button>
               </>
             ) : null}
-            <Button
+            <button
               onClick={() => setGuideOpen(true)}
-              size="sm"
               title="Show address book tips"
               type="button"
-              variant="ghost"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
             >
-              <HelpCircle />
+              <HelpCircle className="size-3.5" />
               Guide
-            </Button>
+            </button>
           </div>
         }
         description="A private address book for the numbers this workspace talks to. Group people with labels, keep emails handy, and jump straight into an Inbox chat."
@@ -376,8 +418,35 @@ export function ContactsPage() {
       ) : null}
 
       {loading && contacts === null ? (
-        <div className="grid h-[420px] place-items-center rounded-2xl border border-border bg-card">
-          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        <div
+          aria-hidden="true"
+          className="dash-glass-card flex h-[540px] overflow-hidden rounded-[1.5rem]"
+        >
+          <div className="w-full space-y-3 border-r border-slate-200/80 p-4 lg:w-[360px] lg:shrink-0">
+            <div className="h-10 animate-pulse rounded-full bg-slate-100" />
+            <div className="flex gap-2">
+              <div className="h-6 w-14 animate-pulse rounded-full bg-slate-100" />
+              <div className="h-6 w-20 animate-pulse rounded-full bg-slate-100" />
+            </div>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="flex items-center gap-3 py-1.5">
+                <div className="size-10 shrink-0 animate-pulse rounded-full bg-slate-100" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-slate-100/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden flex-1 flex-col items-center justify-center gap-4 bg-[#f8fafc] p-8 lg:flex">
+            <div className="size-14 animate-pulse rounded-2xl bg-slate-200/70" />
+            <div className="h-5 w-48 animate-pulse rounded bg-slate-200/70" />
+            <div className="grid w-full max-w-sm grid-cols-3 gap-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />
+              ))}
+            </div>
+          </div>
         </div>
       ) : contacts === null ? null : contacts.length === 0 ? (
         <EmptyState
@@ -400,25 +469,25 @@ export function ContactsPage() {
           title="Your address book is empty"
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="dash-glass-card overflow-hidden rounded-[1.5rem]">
           <div className="flex h-[calc(100dvh-13rem)] min-h-[540px] lg:h-[calc(100vh-14rem)] lg:max-h-[860px] lg:min-h-[560px]">
             {/* Directory pane */}
             <section
               aria-label="Contact directory"
               className={cn(
-                "min-h-0 min-w-0 flex-col border-border lg:flex lg:w-[340px] lg:shrink-0 lg:border-r xl:w-[380px]",
+                "min-h-0 min-w-0 flex-col border-slate-200/80 bg-white lg:flex lg:w-[350px] lg:shrink-0 lg:border-r xl:w-[390px]",
                 selected ? "hidden lg:flex" : "flex",
               )}
             >
-              <div className="shrink-0 space-y-2.5 border-b border-border bg-secondary/30 p-3">
+              <div className="shrink-0 space-y-2.5 border-b border-slate-200/80 bg-white/90 p-3.5 backdrop-blur-md">
                 <div className="relative" data-tour="address-search">
                   <Search
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-slate-400"
                   />
                   <input
                     aria-label="Search contacts"
-                    className="h-9 w-full rounded-lg border border-border bg-background pr-8 pl-9 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none"
+                    className="h-10 w-full rounded-full border border-slate-200/85 bg-slate-50/80 pr-9 pl-9.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-[#3b69c7]/60 focus:bg-white focus:ring-[3px] focus:ring-[#3b69c7]/12 focus:outline-none"
                     onChange={(event) => handleSearchChange(event.target.value)}
                     placeholder="Search name, number, email or label…"
                     type="text"
@@ -468,23 +537,115 @@ export function ContactsPage() {
                 ) : null}
 
                 <div className="flex items-center justify-between gap-2">
-                  <p aria-live="polite" className="text-[11.5px] text-muted-foreground">
+                  <p
+                    aria-live="polite"
+                    className="min-w-0 truncate text-[11.5px] text-muted-foreground"
+                    title={activeFilterSummary.join(" · ") || undefined}
+                  >
                     {countLabel}
-                    {activeLabelFilter ? (
-                      <>
-                        {" "}
-                        · label{" "}
-                        <span className="font-medium text-foreground">{activeLabelFilter}</span>
-                      </>
+                    {activeFilterSummary.length > 0 ? (
+                      <> · {activeFilterSummary.join(" · ")}</>
                     ) : null}
                   </p>
-                  {refreshing ? (
-                    <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                      <Loader2 aria-hidden="true" className="size-3 animate-spin" />
-                      Syncing
-                    </span>
-                  ) : null}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {refreshing ? (
+                      <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                        <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                        Syncing
+                      </span>
+                    ) : null}
+                    <button
+                      aria-expanded={filtersOpen}
+                      className={cn(
+                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                        filtersOpen || activeFilterCount > 0
+                          ? "border-[#3b69c7] bg-[#edf4ff] text-[#3b69c7]"
+                          : "border-slate-200/80 bg-white text-slate-600 hover:border-blue-300 hover:text-[#3b69c7]",
+                      )}
+                      data-tour="address-filters"
+                      onClick={() => setFiltersOpen((open) => !open)}
+                      type="button"
+                    >
+                      <SlidersHorizontal aria-hidden="true" className="size-3.5" />
+                      Filters
+                      {activeFilterCount > 0 ? (
+                        <span className="grid size-4 place-items-center rounded-full bg-[#3b69c7] font-mono text-[9px] text-white">
+                          {activeFilterCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  </div>
                 </div>
+
+                {filtersOpen ? (
+                  <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2.5">
+                    <FilterRow label="Email">
+                      <OptionChip
+                        active={emailFilter === "any"}
+                        label="Any"
+                        onClick={() => setEmailFilter("any")}
+                      />
+                      <OptionChip
+                        active={emailFilter === "with"}
+                        label="With email"
+                        onClick={() => setEmailFilter("with")}
+                      />
+                      <OptionChip
+                        active={emailFilter === "without"}
+                        label="Without email"
+                        onClick={() => setEmailFilter("without")}
+                      />
+                    </FilterRow>
+                    <FilterRow label="Added">
+                      <OptionChip
+                        active={addedFilter === "any"}
+                        label="Any time"
+                        onClick={() => setAddedFilter("any")}
+                      />
+                      <OptionChip
+                        active={addedFilter === "7d"}
+                        label="7 days"
+                        onClick={() => setAddedFilter("7d")}
+                      />
+                      <OptionChip
+                        active={addedFilter === "30d"}
+                        label="30 days"
+                        onClick={() => setAddedFilter("30d")}
+                      />
+                      <OptionChip
+                        active={addedFilter === "90d"}
+                        label="90 days"
+                        onClick={() => setAddedFilter("90d")}
+                      />
+                    </FilterRow>
+                    <FilterRow label="Last seen">
+                      <OptionChip
+                        active={lastSeenFilter === "any"}
+                        label="Any"
+                        onClick={() => setLastSeenFilter("any")}
+                      />
+                      <OptionChip
+                        active={lastSeenFilter === "seen"}
+                        label="Seen"
+                        onClick={() => setLastSeenFilter("seen")}
+                      />
+                      <OptionChip
+                        active={lastSeenFilter === "never"}
+                        label="Never seen"
+                        onClick={() => setLastSeenFilter("never")}
+                      />
+                    </FilterRow>
+                    {activeFilterCount > 0 ? (
+                      <button
+                        className="cursor-pointer text-[11px] font-medium text-[#3b69c7] hover:underline"
+                        onClick={clearFilters}
+                        type="button"
+                      >
+                        Clear all filters
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <div className="min-h-0 flex-1 overflow-y-auto" data-tour="address-list">
@@ -494,8 +655,14 @@ export function ContactsPage() {
                       <p className="text-sm font-semibold text-foreground">No matches</p>
                       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                         Nothing matches
-                        {searchQuery ? ` “${searchQuery}”` : " this filter"}
-                        {activeLabelFilter ? ` in “${activeLabelFilter}”` : ""}.
+                        {searchQuery ? ` “${searchQuery}”` : ""}
+                        {activeLabelFilter ? ` in “${activeLabelFilter}”` : ""}
+                        {!searchQuery && !activeLabelFilter && !extraFiltersActive
+                          ? " this filter"
+                          : extraFiltersActive
+                            ? " with the selected filters"
+                            : ""}
+                        .
                       </p>
                       <Button
                         className="mt-3"
@@ -520,34 +687,40 @@ export function ContactsPage() {
                           const contactLabels = labelsOf(contact);
                           const legacy = isLegacyLabel(contact);
                           return (
-                            <li key={contact.id}>
+                            <li key={contact.id} className="px-2 py-0.5">
                               <button
                                 aria-current={active ? "true" : undefined}
                                 className={cn(
-                                  "group flex w-full items-center gap-3 border-l-2 px-3.5 py-2.5 text-left transition-colors",
+                                  "group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-150",
                                   active
-                                    ? "border-brand bg-brand-soft/60"
-                                    : "border-transparent hover:bg-secondary/60",
+                                    ? "bg-[#edf4ff] ring-1 ring-blue-200/80"
+                                    : "hover:bg-slate-50",
                                 )}
                                 onClick={() => setSelectedId(contact.id)}
                                 type="button"
                               >
+                                {active ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute top-3 bottom-3 left-0.5 w-[3px] rounded-full bg-[#3b69c7]"
+                                  />
+                                ) : null}
                                 <span
                                   aria-hidden="true"
                                   className={cn(
-                                    "grid size-9 shrink-0 place-items-center rounded-full text-[11px] font-semibold",
+                                    "grid size-9.5 shrink-0 place-items-center rounded-full text-[11.5px] font-semibold shadow-2xs",
                                     active
-                                      ? "bg-brand text-brand-foreground"
-                                      : "bg-brand-soft text-brand",
+                                      ? "bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-white"
+                                      : "bg-slate-100 text-slate-600 group-hover:bg-blue-50 group-hover:text-[#3b69c7]",
                                   )}
                                 >
                                   {initialsOf(contact.name, Boolean(contact.phone))}
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[13px] font-semibold text-foreground">
+                                  <span className="block truncate text-[13.5px] font-semibold tracking-[-0.01em] text-slate-900">
                                     {displayName(contact)}
                                   </span>
-                                  <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+                                  <span className="mt-0.5 block truncate font-mono text-[11.5px] text-slate-500">
                                     {formatPhone(contact.phone)}
                                   </span>
                                   {contactLabels.length > 0 ? (
@@ -556,7 +729,7 @@ export function ContactsPage() {
                                         <LabelChip key={label} label={label} legacy={legacy} />
                                       ))}
                                       {contactLabels.length > 2 ? (
-                                        <span className="text-[10px] text-muted-foreground">
+                                        <span className="text-[10px] text-slate-400">
                                           +{contactLabels.length - 2}
                                         </span>
                                       ) : null}
@@ -566,8 +739,8 @@ export function ContactsPage() {
                                 <ChevronRight
                                   aria-hidden="true"
                                   className={cn(
-                                    "size-3.5 shrink-0 text-muted-foreground transition-opacity",
-                                    active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                                    "size-3.5 shrink-0 text-slate-400 transition-opacity",
+                                    active ? "text-[#3b69c7] opacity-100" : "opacity-0 group-hover:opacity-100",
                                   )}
                                 />
                               </button>
@@ -585,7 +758,7 @@ export function ContactsPage() {
             <section
               aria-label="Contact details"
               className={cn(
-                "min-h-0 min-w-0 flex-1 flex-col bg-background/40",
+                "min-h-0 min-w-0 flex-1 flex-col bg-[#f8fafc]",
                 selected ? "flex" : "hidden lg:flex",
               )}
               data-tour="address-detail"
@@ -719,78 +892,77 @@ function ContactInspector({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <span
-            aria-hidden="true"
-            className="grid size-16 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-semibold text-brand ring-1 ring-brand/10"
-          >
-            {initialsOf(contact.name, Boolean(contact.phone))}
-          </span>
-          <div className="min-w-0 pt-1">
-            <h2 className="truncate text-lg font-semibold tracking-tight text-foreground">
-              {name}
-            </h2>
-            <div className="mt-1 flex items-center gap-1.5">
-              <p className="font-mono text-[12.5px] text-muted-foreground">{phoneText}</p>
-              <button
-                aria-label="Copy number"
-                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                onClick={() => void copyNumber()}
-                title="Copy number"
-                type="button"
-              >
-                {copied ? (
-                  <Check aria-hidden="true" className="size-3.5 text-brand" />
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+        <div className="dash-glass-card rounded-[1.5rem] p-5">
+          <div className="flex items-start gap-4">
+            <span
+              aria-hidden="true"
+              className="grid size-16 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-lg font-semibold text-white shadow-sm"
+            >
+              {initialsOf(contact.name, Boolean(contact.phone))}
+            </span>
+            <div className="min-w-0 pt-0.5">
+              <h2 className="truncate text-[19px] font-semibold tracking-[-0.015em] text-slate-900">
+                {name}
+              </h2>
+              <div className="mt-1 flex items-center gap-1.5">
+                <p className="font-mono text-[13px] text-slate-500">{phoneText}</p>
+                <button
+                  aria-label="Copy number"
+                  className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  onClick={() => void copyNumber()}
+                  title="Copy number"
+                  type="button"
+                >
+                  {copied ? (
+                    <Check aria-hidden="true" className="size-3.5 text-[#3b69c7]" />
+                  ) : (
+                    <Copy aria-hidden="true" className="size-3.5" />
+                  )}
+                </button>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {contactLabels.length > 0 ? (
+                  contactLabels.map((label) => (
+                    <LabelChip key={label} label={label} legacy={legacy} size="md" />
+                  ))
                 ) : (
-                  <Copy aria-hidden="true" className="size-3.5" />
+                  <span className="text-[11.5px] text-slate-400">No labels yet</span>
                 )}
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {contactLabels.length > 0 ? (
-                contactLabels.map((label) => (
-                  <LabelChip key={label} label={label} legacy={legacy} size="md" />
-                ))
-              ) : (
-                <span className="text-[11.5px] text-muted-foreground">No labels yet</span>
-              )}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Button
-            asChild
-            className="col-span-2 sm:col-span-1"
-            size="sm"
-            variant="brand"
-          >
-            <Link href={`/workspace/inbox?contactId=${encodeURIComponent(contact.id)}`}>
-              <Inbox />
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            <Link
+              href={`/workspace/inbox?contactId=${encodeURIComponent(contact.id)}`}
+              className="col-span-2 inline-flex h-9.5 items-center justify-center gap-2 rounded-full bg-linear-to-b from-[#4a7cde] to-[#3662c2] px-4 text-[12.5px] font-semibold text-white shadow-xs transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95 sm:col-span-1"
+            >
+              <Inbox className="size-3.5" />
               Open in Inbox
             </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline">
             <a
               aria-label={`Chat with ${name} on WhatsApp`}
               href={`https://wa.me/${phoneDigits}`}
               rel="noreferrer"
               target="_blank"
+              className="dash-glass-btn inline-flex h-9.5 items-center justify-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
             >
-              <WhatsApp />
+              <WhatsApp className="size-3.5" />
               WhatsApp
             </a>
-          </Button>
-          <Button asChild size="sm" variant="outline">
-            <a aria-label={`Call ${name}`} href={`tel:+${phoneDigits}`}>
-              <Phone />
+            <a
+              aria-label={`Call ${name}`}
+              href={`tel:+${phoneDigits}`}
+              className="dash-glass-btn inline-flex h-9.5 items-center justify-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
+            >
+              <Phone className="size-3.5" />
               Call
             </a>
-          </Button>
+          </div>
         </div>
 
-        <dl className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        <dl className="dash-glass-card divide-y divide-slate-200/70 overflow-hidden rounded-[1.5rem]">
           <div className="px-4 py-3">
             <dt className="text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
               Email
@@ -885,28 +1057,30 @@ function DirectoryOverview({
     <div className="flex h-full flex-col items-center justify-center gap-5 p-6 text-center">
       <span
         aria-hidden="true"
-        className="grid size-12 place-items-center rounded-2xl bg-brand-soft text-brand"
+        className="grid size-13 place-items-center rounded-2xl bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-white shadow-sm"
       >
-        <BookUser className="size-5" />
+        <BookUser className="size-5.5" />
       </span>
       <div className="max-w-sm space-y-1.5">
-        <h2 className="text-base font-semibold text-foreground">
+        <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-slate-900">
           Pick a contact to open their card
         </h2>
-        <p className="text-xs leading-relaxed text-muted-foreground">
+        <p className="text-[12.5px] leading-relaxed text-slate-500">
           Choose someone from the directory to see their number, email, labels and
           quick ways to reach them — or check the address book at a glance.
         </p>
       </div>
 
-      <div className="grid w-full max-w-sm grid-cols-3 gap-2">
+      <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
         {tiles.map((tile) => (
           <div
-            className="rounded-xl border border-border bg-card px-2 py-3"
+            className="dash-glass-card rounded-2xl px-2 py-3.5"
             key={tile.label}
           >
-            <p className="font-mono text-xl font-semibold text-foreground">{tile.value}</p>
-            <p className="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+            <p className="font-mono text-[21px] font-bold text-slate-900 tabular-nums">
+              {tile.value}
+            </p>
+            <p className="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
               {tile.label}
             </p>
           </div>
@@ -914,23 +1088,74 @@ function DirectoryOverview({
       </div>
 
       {canWrite ? (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button onClick={onAdd} size="sm" type="button" variant="brand">
-            <Plus />
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            onClick={onAdd}
+            type="button"
+            className="dash-glass-btn-orange inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
+          >
+            <Plus className="size-3.5" />
             Add contact
-          </Button>
-          <Button onClick={onImport} size="sm" type="button" variant="outline">
-            <FileSpreadsheet />
+          </button>
+          <button
+            onClick={onImport}
+            type="button"
+            className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-[#3b69c7] active:scale-95"
+          >
+            <FileSpreadsheet className="size-3.5" />
             Import CSV
-          </Button>
+          </button>
         </div>
       ) : null}
 
-      <p className="text-[11px] text-muted-foreground">
-        New here? Open <span className="font-medium text-foreground">Guide</span> for a
+      <p className="text-[11px] text-slate-400">
+        New here? Open <span className="font-medium text-slate-700">Guide</span> for a
         quick tour.
       </p>
     </div>
+  );
+}
+
+function FilterRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+        {label}
+      </p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function OptionChip({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      aria-pressed={active}
+      className={cn(
+        "inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+        active
+          ? "border-[#3b69c7] bg-[#3b69c7] text-white"
+          : "border-slate-200/80 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50/50 hover:text-[#3b69c7]",
+      )}
+      onClick={onClick}
+      type="button"
+    >
+      {label}
+    </button>
   );
 }
 
@@ -951,8 +1176,8 @@ function FilterChip({
       className={cn(
         "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
         active
-          ? "border-brand bg-brand text-brand-foreground"
-          : "border-border bg-background text-muted-foreground hover:border-brand/40 hover:bg-accent hover:text-foreground",
+          ? "border-[#3b69c7] bg-[#3b69c7] text-white"
+          : "border-slate-200/80 bg-white text-slate-600 hover:border-blue-300 hover:bg-blue-50/50 hover:text-[#3b69c7]",
       )}
       onClick={onClick}
       type="button"
@@ -961,7 +1186,7 @@ function FilterChip({
       <span
         className={cn(
           "font-mono text-[10px]",
-          active ? "text-brand-foreground/75" : "text-muted-foreground/80",
+          active ? "text-white/80" : "text-slate-400",
         )}
       >
         {count}
@@ -985,8 +1210,8 @@ function LabelChip({
         "inline-flex max-w-full items-center rounded-full border px-2 font-medium",
         size === "sm" ? "py-px text-[10px]" : "py-0.5 text-[11px]",
         legacy
-          ? "border-dashed border-border bg-transparent text-muted-foreground"
-          : "border-transparent bg-brand-soft text-brand",
+          ? "border-dashed border-slate-200 bg-transparent text-slate-500"
+          : "border-blue-200/60 bg-[#edf4ff] text-[#3b69c7]",
       )}
       title={legacy ? "Legacy label from the old contact form" : label}
     >

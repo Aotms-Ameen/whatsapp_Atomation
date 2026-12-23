@@ -7,10 +7,10 @@ import {
   Loader2,
   MapPin,
   Paperclip,
-  SendHorizontal,
   UserRound,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 
 import {
   DropdownMenu,
@@ -84,7 +84,26 @@ export function Composer({
   const [panel, setPanel] = React.useState<"location" | "contact" | null>(null);
   const [text, setText] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const [sendStage, setSendStage] = React.useState<"idle" | "flying" | "sent">(
+    "idle",
+  );
   const [error, setError] = React.useState<string | null>(null);
+  const animTimers = React.useRef<number[]>([]);
+
+  React.useEffect(() => {
+    return () => {
+      for (const id of animTimers.current) window.clearTimeout(id);
+    };
+  }, []);
+
+  function triggerSendCelebration(): void {
+    for (const id of animTimers.current) window.clearTimeout(id);
+    animTimers.current = [];
+    setSendStage("flying");
+    const t1 = window.setTimeout(() => setSendStage("sent"), 380);
+    const t2 = window.setTimeout(() => setSendStage("idle"), 1300);
+    animTimers.current.push(t1, t2);
+  }
 
   const locked = !conversation.windowOpen;
   const active = mode === "note" || !locked;
@@ -144,6 +163,7 @@ export function Composer({
         forgetTyping();
       }
 
+      triggerSendCelebration();
       setText("");
       area.current?.focus();
     } catch (cause) {
@@ -401,24 +421,111 @@ export function Composer({
               }}
             />
 
-            <button
+            <motion.button
               type="button"
               aria-label={mode === "note" ? "Save note" : "Send reply"}
+              whileHover={
+                !active || sending || text.trim().length === 0
+                  ? undefined
+                  : { y: -1, scale: 1.04 }
+              }
+              whileTap={
+                !active || sending || text.trim().length === 0
+                  ? undefined
+                  : { scale: 0.92 }
+              }
+              transition={{ type: "spring", stiffness: 460, damping: 28 }}
               className={cn(
-                "mb-0.5 grid size-9.5 shrink-0 place-items-center rounded-full shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:brightness-105 active:scale-95 disabled:translate-y-0 disabled:opacity-40",
-                mode === "note"
-                  ? "bg-linear-to-b from-[#fdba74] to-[#fb923c] text-slate-950"
-                  : "bg-linear-to-b from-[#4a7cde] to-[#3662c2] text-white",
+                "relative mb-0.5 grid size-10 shrink-0 place-items-center overflow-visible rounded-full transition-colors duration-200 disabled:opacity-40",
+                sendStage === "sent"
+                  ? "bg-emerald-500 text-white shadow-[0_6px_16px_-6px_rgba(16,185,129,0.65)]"
+                  : mode === "note"
+                    ? "dash-glass-btn-orange"
+                    : "bg-linear-to-b from-[#4a7cde] to-[#3662c2] text-white shadow-[-2px_-2px_6px_rgba(255,255,255,0.85),3px_4px_12px_rgba(59,105,199,0.42),inset_0_1px_0_rgba(255,255,255,0.35)]",
               )}
-              disabled={!active || sending || text.trim().length === 0}
+              disabled={
+                sendStage === "idle" &&
+                (!active || sending || text.trim().length === 0)
+              }
               onClick={() => void submit()}
             >
               {sending ? (
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : (
-                <SendHorizontal aria-hidden="true" className="size-4" />
+                <svg
+                  viewBox="0 0 32 32"
+                  className="size-5 overflow-visible"
+                  aria-hidden="true"
+                >
+                  {/* Vanishing dashed trail during paper plane launch */}
+                  <AnimatePresence>
+                    {sendStage === "flying" ? (
+                      <motion.path
+                        key="trail"
+                        d="M 10 20 Q 18 11, 34 3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeDasharray="3 4"
+                        strokeLinecap="round"
+                        initial={{ opacity: 0, pathLength: 0 }}
+                        animate={{ opacity: [0, 0.9, 0], pathLength: 1 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.36, ease: "easeOut" }}
+                      />
+                    ) : null}
+                  </AnimatePresence>
+
+                  {/* Folded paper plane launching up-right */}
+                  <AnimatePresence mode="wait">
+                    {sendStage === "sent" ? (
+                      <motion.path
+                        key="check"
+                        d="M 8.5 16.5 L 13.5 21.5 L 23.5 11"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={{ pathLength: 0, opacity: 0 }}
+                        animate={{ pathLength: 1, opacity: 1 }}
+                        exit={{ opacity: 0, scale: 0.7 }}
+                        transition={{ duration: 0.28, ease: "easeOut" }}
+                      />
+                    ) : (
+                      <motion.g
+                        key="plane"
+                        initial={{ x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }}
+                        animate={
+                          sendStage === "flying"
+                            ? {
+                                x: [0, 10, 26],
+                                y: [0, -10, -22],
+                                rotate: [0, -14, -24],
+                                scale: [1, 0.9, 0.55],
+                                opacity: [1, 1, 0],
+                              }
+                            : { x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }
+                        }
+                        transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <path
+                          d="M 6 15.5 L 25 7.5 L 19 25 L 15 17.5 L 6 15.5 Z"
+                          fill="currentColor"
+                        />
+                        <path
+                          d="M 25 7.5 L 15 17.5"
+                          fill="none"
+                          stroke={mode === "note" ? "#fed7aa" : "#bfdbfe"}
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                        />
+                      </motion.g>
+                    )}
+                  </AnimatePresence>
+                </svg>
               )}
-            </button>
+            </motion.button>
           </>
         )}
       </div>

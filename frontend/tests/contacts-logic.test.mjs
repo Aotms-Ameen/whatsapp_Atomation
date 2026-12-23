@@ -17,6 +17,7 @@ import {
   isLegacyLabel,
   initialsOf,
   filterContacts,
+  hasContactFilters,
   collectLabels,
   groupContacts,
   toCsv,
@@ -284,4 +285,114 @@ test("toCsv writes Name,Phone,Email,Labels with quoting and semicolon labels", (
     csv,
     'Name,Phone,Email,Labels\r\n"Kumar, ""R""",919876543210,r@x.com,VIP; Wholesale\r\n"Line\nBreak",919123456789,,\r\n',
   );
+});
+
+test("filterContacts narrows by email presence", () => {
+  const list = [
+    { id: "1", name: "Ramesh", email: "ramesh@example.com" },
+    { id: "2", name: "Sita", email: "  " },
+    { id: "3", name: "Alex" },
+  ];
+
+  assert.deepEqual(
+    filterContacts(list, "", "", { email: "with" }).map((c) => c.id),
+    ["1"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "", { email: "without" }).map((c) => c.id),
+    ["2", "3"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "", { email: "any" }).map((c) => c.id),
+    ["1", "2", "3"],
+  );
+});
+
+test("filterContacts narrows by date added with a fixed clock", () => {
+  const now = Date.parse("2026-12-23T00:00:00.000Z");
+  const daysAgo = (days) => new Date(now - days * 86_400_000).toISOString();
+  const list = [
+    { id: "2d", createdAt: daysAgo(2) },
+    { id: "20d", createdAt: daysAgo(20) },
+    { id: "60d", createdAt: daysAgo(60) },
+    { id: "120d", createdAt: daysAgo(120) },
+    { id: "missing" },
+    { id: "bad", createdAt: "not-a-date" },
+  ];
+
+  assert.deepEqual(
+    filterContacts(list, "", "", { added: "7d", now }).map((c) => c.id),
+    ["2d"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "", { added: "30d", now }).map((c) => c.id),
+    ["2d", "20d"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "", { added: "90d", now }).map((c) => c.id),
+    ["2d", "20d", "60d"],
+  );
+});
+
+test("filterContacts narrows by last seen and combines every filter", () => {
+  const now = Date.parse("2026-12-23T00:00:00.000Z");
+  const daysAgo = (days) => new Date(now - days * 86_400_000).toISOString();
+  const list = [
+    {
+      id: "1",
+      name: "Ramesh Kumar",
+      email: "ramesh@example.com",
+      tags: ["VIP"],
+      createdAt: daysAgo(3),
+      lastSeenAt: daysAgo(1),
+    },
+    {
+      id: "2",
+      name: "Ramesh Sita",
+      email: "",
+      tags: ["VIP"],
+      createdAt: daysAgo(3),
+      lastSeenAt: null,
+    },
+    {
+      id: "3",
+      name: "Ramesh Old",
+      email: "old@example.com",
+      tags: ["VIP"],
+      createdAt: daysAgo(45),
+      lastSeenAt: daysAgo(2),
+    },
+  ];
+
+  assert.deepEqual(
+    filterContacts(list, "", "", { lastSeen: "seen" }).map((c) => c.id),
+    ["1", "3"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "", { lastSeen: "never" }).map((c) => c.id),
+    ["2"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "ramesh", "vip", {
+      email: "with",
+      added: "30d",
+      lastSeen: "seen",
+      now,
+    }).map((c) => c.id),
+    ["1"],
+  );
+  assert.deepEqual(
+    filterContacts(list, "", "vip", { email: "without", added: "7d", now }).map(
+      (c) => c.id,
+    ),
+    ["2"],
+  );
+});
+
+test("hasContactFilters is true only when an extra filter is active", () => {
+  assert.equal(hasContactFilters(), false);
+  assert.equal(hasContactFilters({ email: "any", added: "any", lastSeen: "any" }), false);
+  assert.equal(hasContactFilters({ email: "with" }), true);
+  assert.equal(hasContactFilters({ added: "7d" }), true);
+  assert.equal(hasContactFilters({ lastSeen: "seen" }), true);
 });

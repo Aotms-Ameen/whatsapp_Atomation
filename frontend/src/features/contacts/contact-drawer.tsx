@@ -51,7 +51,7 @@ import {
 import { CONTACT_TEMPLATE_CSV, downloadTextFile } from "./download";
 
 const FIELD_CLASS =
-  "h-10 w-full rounded-lg border bg-background px-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none";
+  "h-10 w-full rounded-xl border bg-white px-3 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-[#3b69c7] focus:ring-[3px] focus:ring-[#3b69c7]/15 focus:outline-none";
 
 function borderClass(invalid: boolean): string {
   return invalid ? "border-destructive" : "border-border";
@@ -103,7 +103,7 @@ function DrawerFrame({
           <div className="flex min-w-0 items-center gap-3">
             <span
               aria-hidden="true"
-              className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"
+              className="grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-white shadow-xs"
             >
               <Icon className="size-4" />
             </span>
@@ -435,7 +435,7 @@ export function ContactDrawer({
             >
               {tags.map((tag) => (
                 <span
-                  className="inline-flex max-w-full items-center gap-1 rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-medium text-brand"
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-blue-200/70 bg-[#edf4ff] px-2 py-0.5 text-[11px] font-medium text-[#3b69c7]"
                   key={tag}
                 >
                   <span className="truncate">{tag}</span>

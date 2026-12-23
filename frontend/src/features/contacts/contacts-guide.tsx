@@ -30,6 +30,11 @@ export const ADDRESS_BOOK_GUIDE_STEPS: GuideStep[] = [
     body: "Labels group the address book — VIP, wholesale, follow-up. Pick one to narrow the list to that label.",
   },
   {
+    id: "address-filters",
+    title: "Filter the list",
+    body: "Open Filters to narrow by email, date added or last seen on WhatsApp. Filters combine with search and label chips, and Clear all filters resets everything.",
+  },
+  {
     id: "address-list",
     title: "A–Z directory",
     body: "Contacts are grouped alphabetically. Pick a row to open it on the right, or on its own on smaller screens.",
