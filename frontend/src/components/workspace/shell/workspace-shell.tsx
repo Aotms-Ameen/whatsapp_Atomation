@@ -31,6 +31,7 @@ import { site } from "@/config/site";
 import {
   isNavItemActive,
   moduleForPath,
+  navTitle,
   workspaceNavItems,
 } from "@/config/workspace-nav";
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
@@ -94,7 +95,9 @@ function WorkspaceChrome({
   const activeNavItem = workspaceNavItems.find((item) =>
     isNavItemActive(item.href, pathname),
   );
-  const activeLabel = activeNavItem?.title ?? "Workspace";
+  const activeLabel = activeNavItem
+    ? navTitle(activeNavItem, crmLinked)
+    : "Workspace";
   const isOverview = pathname === "/workspace";
 
   return (
