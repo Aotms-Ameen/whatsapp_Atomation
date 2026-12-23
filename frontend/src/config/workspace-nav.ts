@@ -54,6 +54,15 @@ export interface WorkspaceNavItem {
    * from the access read) and never in a client's.
    */
   crmOnly?: true;
+  /**
+   * The name in AOTMS's own workspace, where two inboxes share one number and
+   * each needs a name that says who it is for. Clients keep `title`.
+   */
+  crmTitle?: string;
+}
+
+export function navTitle(item: WorkspaceNavItem, crmLinked: boolean): string {
+  return (crmLinked && item.crmTitle) || item.title;
 }
 
 export interface WorkspaceNavGroup {
@@ -79,6 +88,7 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         title: "Inbox",
         href: "/workspace/inbox",
         description: "Every WhatsApp conversation in one queue",
+        crmTitle: "Customer Inbox",
         icon: Inbox,
         module: "inbox",
       },
@@ -132,9 +142,9 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         crmOnly: true,
       },
       {
-        title: "WhatsApp Inbox",
+        title: "Demo & Team Inbox",
         href: "/workspace/aotms/inbox",
-        description: "Conversations on the AOTMS CRM WhatsApp number",
+        description: "Demo bookings with instructors and clients, and chats the team is answering",
         icon: Inbox,
         crmOnly: true,
       },
@@ -264,11 +274,13 @@ export function navForModules(
   return workspaceNav
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) =>
-        item.crmOnly
-          ? crmLinked
-          : item.module === undefined || allowed.has(item.module),
-      ),
+      items: group.items
+        .filter((item) =>
+          item.crmOnly
+            ? crmLinked
+            : item.module === undefined || allowed.has(item.module),
+        )
+        .map((item) => ({ ...item, title: navTitle(item, crmLinked) })),
     }))
     .filter((group) => group.items.length > 0);
 }
