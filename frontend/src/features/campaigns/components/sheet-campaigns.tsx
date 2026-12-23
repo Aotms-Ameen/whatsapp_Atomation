@@ -98,7 +98,7 @@ export function SheetCampaigns({ attempt }: { attempt: number }) {
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
-          <Link href="/workspace/aotms/integrations">
+          <Link href="/workspace/integrations">
             <FileSpreadsheet aria-hidden /> Connect a sheet
           </Link>
         </Button>

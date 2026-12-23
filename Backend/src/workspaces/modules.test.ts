@@ -23,7 +23,6 @@ test("the defaults are the PRD's division of labour", () => {
     "campaigns",
     "templates",
     "chatbot",
-    "automations",
     "ai",
     "analytics",
     "crm",

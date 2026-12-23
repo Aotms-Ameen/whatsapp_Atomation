@@ -104,12 +104,17 @@ export async function openSessionFromCrm(crmToken: string): Promise<void> {
   if (error) throw new Error("Sign-in is unavailable. Try again in a moment.");
 
   try {
-    clearCrmToken();
-    const temporary = document.cookie.split("; ").includes("aotms_session_mode=browser");
-    (temporary ? sessionStorage : localStorage).setItem(CRM_TOKEN_KEY, crmToken);
+    storeCrmToken(crmToken);
   } catch {
-    // Storage can be off (private mode); only the CRM screens need it.
+    // Sign-in already succeeded; only the CRM screens need the token.
   }
+}
+
+/** Keeps a CRM token in this browser for the CRM screens (Integrations). */
+export function storeCrmToken(crmToken: string) {
+  clearCrmToken();
+  const temporary = document.cookie.split("; ").includes("aotms_session_mode=browser");
+  (temporary ? sessionStorage : localStorage).setItem(CRM_TOKEN_KEY, crmToken);
 }
 
 export function storedCrmToken(): string | null {

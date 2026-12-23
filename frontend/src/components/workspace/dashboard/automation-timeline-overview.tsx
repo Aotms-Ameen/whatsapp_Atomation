@@ -15,7 +15,6 @@ import {
   RefreshCw,
   Sparkles,
   Target,
-  Workflow,
 } from "lucide-react";
 
 import {
@@ -434,11 +433,11 @@ export function AutomationTimelineOverview({
               </Link>
 
               <Link
-                href="/workspace/automations"
+                href="/workspace/integrations"
                 className="inline-flex h-10 items-center gap-2 rounded-full bg-white/10 px-4 text-[13px] font-medium text-white ring-1 ring-white/20 backdrop-blur-md transition hover:bg-white/18"
               >
-                <Workflow className="size-4 text-sky-200" />
-                Manage Flows
+                <PlugZap className="size-4 text-sky-200" />
+                Integrations
               </Link>
             </div>
 
@@ -518,9 +517,9 @@ export function AutomationTimelineOverview({
                   Database: "Google Sheets",
                   Marketing: "Campaigns",
                   Documents: "Templates",
-                  Workflows: "Automations",
+                  Workflows: "Integrations",
                   Partnerships: "CRM Leads",
-                  Settings: "Integrations",
+                  Settings: "WhatsApp",
                 }}
                 onSelect={(name) => handleOrbitSelect(name, router)}
               />
@@ -997,7 +996,7 @@ function handleOrbitSelect(
     Gemini: "/workspace/ai",
     Marketing: "/workspace/campaigns",
     Documents: "/workspace/templates",
-    Workflows: "/workspace/automations",
+    Workflows: "/workspace/integrations",
     Analytics: "/workspace/analytics",
     Partnerships: "/workspace/crm",
     Database: "/workspace/contacts",

@@ -17,7 +17,6 @@ import {
   Sparkles,
   Target,
   Users,
-  Workflow,
 } from "lucide-react";
 
 import type { ModuleKey } from "./modules";
@@ -98,6 +97,13 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         module: "crm",
       },
       {
+        title: "Integrations",
+        href: "/workspace/integrations",
+        description: "CRM lead sources: Google Sheets, Facebook, JustDial and 99acres",
+        icon: PlugZap,
+        module: "crm",
+      },
+      {
         title: "QR codes",
         href: "/workspace/qr-codes",
         description: "Codes and short links that open a chat",
@@ -139,13 +145,6 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         icon: Contact,
         crmOnly: true,
       },
-      {
-        title: "Integrations",
-        href: "/workspace/aotms/integrations",
-        description: "AOTMS's lead sources: Google Sheets, Facebook, JustDial, 99acres",
-        icon: PlugZap,
-        crmOnly: true,
-      },
     ],
   },
   {
@@ -173,13 +172,6 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         description: "Cards a customer walks through, sent from the Inbox",
         icon: Bot,
         module: "chatbot",
-      },
-      {
-        title: "Automations",
-        href: "/workspace/automations",
-        description: "Triggers, schedules and follow-ups",
-        icon: Workflow,
-        module: "automations",
       },
     ],
   },

@@ -28,6 +28,7 @@ import {
   crmSignIn,
   crmVerifyCode,
   openSessionFromCrm,
+  storeCrmToken,
 } from "@/lib/auth/crm-staff";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -164,6 +165,7 @@ export function LoginForm({
     }
 
     const crm = await crmSignIn(email.trim(), password);
+    let clientCrmToken: string | null = null;
 
     if (crm.kind === "two-factor") {
       setCrmChallenge(crm.challengeToken);
@@ -183,11 +185,14 @@ export function LoginForm({
           setPending(null);
           return;
         }
-        // A client business's CRM user: their own sign-in follows.
+        // A client business's CRM user: their own sign-in follows, and their
+        // CRM token lets the customer-side CRM screens read live data.
+        clientCrmToken = crm.token;
       }
     }
 
-    // A business sign-in never keeps a CRM token from an earlier staff login.
+    // A business sign-in never keeps a CRM token from an earlier staff login;
+    // only the token the CRM just issued to this same user may be kept.
     clearCrmToken();
     const { error: signInError } = await createClient().auth.signInWithPassword(
       { email: email.trim(), password },
@@ -197,6 +202,14 @@ export function LoginForm({
       setError(crm.kind === "not-crm" && crm.message ? crm.message : friendly(signInError.message));
       setPending(null);
       return;
+    }
+
+    if (clientCrmToken) {
+      try {
+        storeCrmToken(clientCrmToken);
+      } catch {
+        // Storage can be off; the CRM screens will ask for a CRM sign-in.
+      }
     }
 
     // Keep the button busy: the redirect is in flight, and re-enabling it here

@@ -9,7 +9,7 @@ import * as React from "react";
  * and behaves the same.
  */
 
-export const INTEGRATIONS_PATH = "/workspace/aotms/integrations";
+export const INTEGRATIONS_PATH = "/workspace/integrations";
 
 /**
  * The address vendors post leads to. It is the CRM's own API host (the same
