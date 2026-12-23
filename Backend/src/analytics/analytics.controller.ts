@@ -37,8 +37,16 @@ export class AnalyticsController {
    * in `unavailable`; the other sections are still answered.
    */
   @Get("overview")
-  overview(@CurrentUser() claims: AuthClaims, @Query("refresh") refresh?: string) {
-    return this.analytics.overview(claims, refresh === "1" || refresh === "true");
+  overview(
+    @CurrentUser() claims: AuthClaims,
+    @Query("refresh") refresh?: string,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.analytics.overview(
+      claims,
+      refresh === "1" || refresh === "true",
+      accountId,
+    );
   }
 
   /**
@@ -55,8 +63,9 @@ export class AnalyticsController {
     @Query("from") from?: string,
     @Query("to") to?: string,
     @Query("category") category?: string,
+    @Query("accountId") accountId?: string,
   ) {
-    return this.report.report(claims, { from, to, category });
+    return this.report.report(claims, { from, to, category, accountId });
   }
 
   /**
@@ -68,7 +77,10 @@ export class AnalyticsController {
   @Post("sync")
   @HttpCode(200)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
-  runSync(@CurrentUser() claims: AuthClaims) {
-    return this.sync.syncFor(claims, SyncTrigger.MANUAL);
+  runSync(
+    @CurrentUser() claims: AuthClaims,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.sync.syncFor(claims, SyncTrigger.MANUAL, accountId);
   }
 }

@@ -38,6 +38,39 @@ export interface InboxSummary {
   unread: number;
 }
 
+/** One live number as the queue's number switcher lists it. */
+export interface InboxNumber {
+  /** The channel account id; the same value a conversation's `account.id` holds. */
+  id: string;
+  /** Alias of `id`, named for the `accountId` query parameter. */
+  accountId: string;
+  phoneNumberId: string;
+  label: string | null;
+  isDefault: boolean;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  status: string;
+  source: string;
+  /** Meta's GET handshake landed, so deliveries are being accepted. */
+  live: boolean;
+  counts: { open: number; pending: number; closed: number; total: number };
+  unread: number;
+}
+
+/** Every number the queue can switch to, default first. */
+export interface InboxNumbers {
+  numbers: InboxNumber[];
+  defaultAccountId: string | null;
+}
+
+/** The safe facts every conversation carries about its own number. */
+export interface ConversationAccount {
+  id: string;
+  label: string | null;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+}
+
 export interface InboxContact {
   id: string;
   waId: string;
@@ -49,6 +82,8 @@ export interface Conversation {
   id: string;
   status: ConversationStatus;
   contact: InboxContact;
+  /** The number that holds this thread; `id` is the value to pass as accountId. */
+  account: ConversationAccount;
   assignedTo: { id: string; name: string | null; email: string } | null;
   /**
    * The agent that answers this thread: the one that answered first, and the
@@ -181,6 +216,8 @@ export interface ThreadPayload {
 }
 
 export interface ConversationFilters {
+  /** One number's threads; absent means every number the caller can open. */
+  accountId?: string;
   search?: string;
   status?: ConversationStatus;
   /** A user id, `me`, or `unassigned`. */
@@ -201,8 +238,17 @@ export interface MediaLink {
   name: string | null;
 }
 
-export function fetchSummary(): Promise<InboxSummary> {
-  return request<InboxSummary>("/v1/inbox/summary", { method: "GET" });
+export function fetchSummary(accountId?: string | null): Promise<InboxSummary> {
+  const suffix = accountId
+    ? `?accountId=${encodeURIComponent(accountId)}`
+    : "";
+
+  return request<InboxSummary>(`/v1/inbox/summary${suffix}`, { method: "GET" });
+}
+
+/** Every live number with its inbox counters, for the number switcher. */
+export function fetchInboxNumbers(): Promise<InboxNumbers> {
+  return request<InboxNumbers>("/v1/inbox/numbers", { method: "GET" });
 }
 
 /**
@@ -223,6 +269,7 @@ export function fetchConversations(
 ): Promise<{ conversations: Conversation[]; nextCursor: string | null }> {
   const query = new URLSearchParams();
 
+  if (filters.accountId) query.set("accountId", filters.accountId);
   if (filters.search?.trim()) query.set("search", filters.search.trim());
   if (filters.status) query.set("status", filters.status);
   if (filters.assignee) query.set("assignee", filters.assignee);
@@ -335,6 +382,8 @@ export function fetchMedia(messageId: string): Promise<MediaLink> {
  */
 export interface SendableTemplate {
   id: string;
+  /** The WhatsApp Business account this template belongs to; null on legacy rows. */
+  businessAccountId: string | null;
   name: string;
   language: string;
   category: string;
@@ -345,11 +394,21 @@ export interface SendableTemplate {
   hasMedia: boolean;
 }
 
-export function fetchSendableTemplates(): Promise<{
+/**
+ * Templates are WABA-scoped: without a number the API answers for the
+ * workspace default, and with one it answers only for that number's WABA.
+ */
+export function fetchSendableTemplates(accountId?: string | null): Promise<{
   connected: boolean;
   templates: SendableTemplate[];
 }> {
-  return request("/v1/templates", { method: "GET" });
+  const params = new URLSearchParams();
+
+  if (accountId?.trim()) params.set("accountId", accountId.trim());
+
+  const query = params.toString();
+
+  return request(`/v1/templates${query ? `?${query}` : ""}`, { method: "GET" });
 }
 
 export interface TemplateSendInput {
@@ -500,7 +559,7 @@ export interface InboxDirectoryContact {
   phone: string;
   email: string;
   tags: string[];
-  /** The thread this contact already has on the default number, if any. */
+  /** The thread this contact already has on the scoped number, if any. */
   conversationId: string | null;
 }
 
@@ -511,12 +570,14 @@ export interface InboxDirectoryContact {
 export function searchInboxContacts(
   search?: string,
   take?: number,
+  accountId?: string | null,
 ): Promise<{ contacts: InboxDirectoryContact[] }> {
   const params = new URLSearchParams();
   const term = search?.trim();
 
   if (term) params.set("search", term);
   if (take && take > 0) params.set("take", String(take));
+  if (accountId) params.set("accountId", accountId);
 
   const query = params.toString();
 
@@ -527,15 +588,16 @@ export function searchInboxContacts(
 }
 
 /**
- * Finds the existing thread for a contact on the default number, or creates
- * an empty one. Nothing is sent here: the composer stays template-only until
- * the customer writes back.
+ * Finds the existing thread for a contact on the chosen number (the workspace
+ * default when none is named), or creates an empty one. Nothing is sent here:
+ * the composer stays template-only until the customer writes back.
  */
 export function startInboxConversation(
   contactId: string,
+  accountId?: string | null,
 ): Promise<{ conversation: Conversation; created: boolean }> {
   return request(`/v1/inbox/conversations`, {
     method: "POST",
-    body: JSON.stringify({ contactId }),
+    body: JSON.stringify({ contactId, ...(accountId ? { accountId } : {}) }),
   });
 }

@@ -14,6 +14,7 @@ import {
   ApiError,
   fetchAgents,
   fetchConversations,
+  fetchInboxNumbers,
   fetchSummary,
   fetchThread,
   markRead,
@@ -25,9 +26,18 @@ import {
   type InboxDirectoryContact,
   type InboxMessage,
   type InboxNote,
+  type InboxNumber,
   type InboxSummary,
   type ThreadPayload,
 } from "../api";
+import {
+  readRememberedAccountId,
+  rememberInboxAccountId,
+  resolveInboxAccountId,
+  summaryFromNumber,
+  threadBelongsToAccount,
+  withInboxAccountQuery,
+} from "../numbers";
 import { ConversationList } from "./conversation-list";
 import { MessageThread } from "./message-thread";
 
@@ -54,10 +64,13 @@ const LIST_MAX = 640;
  * API requires; three seconds is below the point where a reply feels late.
  */
 export function InboxView({
+  initialAccountId,
   initialConversationId,
   initialContactId,
   viewerId,
 }: {
+  /** `/workspace/inbox?accountId=<id>`, the number whose inbox to open. */
+  initialAccountId?: string;
   /** `/workspace/inbox?conversation=<id>`, from a run's `Open` link. */
   initialConversationId?: string;
   /** `/workspace/inbox?contactId=<id>`, from the address book's "Open in Inbox". */
@@ -69,6 +82,8 @@ export function InboxView({
   const owner = role === "OWNER";
 
   const [summary, setSummary] = React.useState<InboxSummary | null>(null);
+  const [numbers, setNumbers] = React.useState<InboxNumber[] | null>(null);
+  const [accountId, setAccountId] = React.useState<string | null>(null);
   const [agents, setAgents] = React.useState<InboxAgent[]>([]);
   const [conversations, setConversations] = React.useState<Conversation[]>([]);
   const [thread, setThread] = React.useState<ThreadPayload | null>(null);
@@ -136,6 +151,19 @@ export function InboxView({
   const selectedRef = React.useRef<string | null>(selectedId);
 
   /**
+   * The selected number, mirrored for callbacks and polls so they can name it
+   * without being re-created on every switch. Null means no number is chosen;
+   * `numbers` being null means the list has not arrived yet.
+   */
+  const accountRef = React.useRef<string | null>(null);
+  const numbersRef = React.useRef<InboxNumber[] | null>(null);
+  const threadRef = React.useRef<ThreadPayload | null>(null);
+  const listRef = React.useRef<Conversation[]>([]);
+  const bootedRef = React.useRef(false);
+  /** Orders summary reads against each other so a stale one cannot overwrite. */
+  const summaryRevision = React.useRef(0);
+
+  /**
    * Threads whose read receipt is in flight. Opening a conversation and a poll
    * landing in the same second must not send two receipts, nor lose the second.
    */
@@ -144,6 +172,26 @@ export function InboxView({
   React.useEffect(() => {
     selectedRef.current = selectedId;
   }, [selectedId]);
+
+  React.useEffect(() => {
+    accountRef.current = accountId;
+  }, [accountId]);
+
+  React.useEffect(() => {
+    numbersRef.current = numbers;
+  }, [numbers]);
+
+  React.useEffect(() => {
+    threadRef.current = thread;
+  }, [thread]);
+
+  React.useEffect(() => {
+    listRef.current = conversations;
+  }, [conversations]);
+
+  React.useEffect(() => {
+    bootedRef.current = booted;
+  }, [booted]);
 
   /**
    * Marks a conversation read — here and on the server — and takes its number
@@ -172,6 +220,15 @@ export function InboxView({
             ? { ...current, unread: Math.max(0, current.unread - unread) }
             : current,
         );
+        setNumbers((rows) =>
+          rows && accountRef.current
+            ? rows.map((row) =>
+                row.id === accountRef.current
+                  ? { ...row, unread: Math.max(0, row.unread - unread) }
+                  : row,
+              )
+            : rows,
+        );
       } finally {
         readingRef.current.delete(id);
       }
@@ -180,6 +237,9 @@ export function InboxView({
 
   const refreshList = React.useCallback(async (): Promise<void> => {
     const asked = filtersRef.current;
+
+    // No number chosen (none connected) means there is no inbox to poll.
+    if (!asked.accountId) return;
 
     try {
       const next = await fetchConversations(asked);
@@ -241,35 +301,208 @@ export function InboxView({
   }, []);
 
   const refreshSummary = React.useCallback(async (): Promise<void> => {
+    const asked = accountRef.current;
+
+    if (!asked) return;
+
+    const at = ++summaryRevision.current;
+
     try {
-      setSummary(await fetchSummary());
+      const next = await fetchSummary(asked);
+
+      // The switcher moved while this was in flight: these counters describe
+      // a number the screen is no longer showing.
+      if (accountRef.current !== asked || summaryRevision.current !== at) return;
+      setSummary(next);
     } catch {
       // Same: the header may lag a moment rather than disappearing.
     }
   }, []);
 
-  // First paint: channel + agents decide what the page can show at all.
+  /**
+   * Moves the whole screen to another number: URL, memory, queue, summary and
+   * contacts follow the selection. The open thread stays only when it belongs
+   * to the number being opened; otherwise it is cleared so the composer can
+   * never sit on a conversation another number owns.
+   */
+  const switchAccount = React.useCallback(
+    (
+      nextId: string | null,
+      options: {
+        persist?: boolean;
+        syncUrl?: boolean;
+        provisional?: InboxNumber | null;
+      } = {},
+    ): void => {
+      const previous = accountRef.current;
+
+      if (previous === nextId) return;
+
+      accountRef.current = nextId;
+      setAccountId(nextId);
+
+      if (options.persist !== false) rememberInboxAccountId(nextId);
+      if (options.syncUrl !== false) syncAccountUrl(nextId);
+
+      const openId = selectedRef.current;
+
+      if (openId) {
+        const openThread = threadRef.current;
+        const ownerAccountId =
+          openThread?.conversation.id === openId
+            ? openThread.conversation.account?.id
+            : listRef.current.find((row) => row.id === openId)?.account?.id;
+
+        if (!threadBelongsToAccount(ownerAccountId, nextId)) {
+          selectedRef.current = null;
+          setSelectedId(null);
+          setThread(null);
+          setThreadLoading(false);
+          hiddenRef.current = new Set();
+        }
+      }
+
+      // A page belongs to the filters it was read under: start the new number
+      // at page one with an empty queue, so the old number's rows never show
+      // under the new number while its first page is in flight.
+      cursorRef.current = null;
+      setNextCursor(null);
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
+      setConversations([]);
+      listRef.current = [];
+      setListLoading(true);
+      setError(null);
+
+      // Other filters stay; only the number changed.
+      setFilters((current) => ({
+        ...current,
+        accountId: nextId ?? undefined,
+      }));
+
+      summaryRevision.current += 1;
+
+      if (!nextId) {
+        setSummary(null);
+        return;
+      }
+
+      const provisional =
+        options.provisional ??
+        numbersRef.current?.find((number) => number.id === nextId) ??
+        null;
+
+      if (provisional) setSummary(summaryFromNumber(provisional));
+
+      const asked = nextId;
+      const at = summaryRevision.current;
+
+      fetchSummary(asked)
+        .then((next) => {
+          if (accountRef.current === asked && summaryRevision.current === at) {
+            setSummary(next);
+          }
+        })
+        .catch(() => {
+          // The provisional facts stay until the next poll retries.
+        });
+    },
+    [],
+  );
+
+  /**
+   * The switcher's badges, re-read on the queue's own beat so a new message
+   * shows on a number the agent is not looking at. A number that disappeared
+   * (disconnected elsewhere) falls back to what is still live.
+   */
+  const refreshNumbers = React.useCallback(async (): Promise<void> => {
+    try {
+      const catalog = await fetchInboxNumbers();
+
+      numbersRef.current = catalog.numbers;
+      setNumbers(catalog.numbers);
+
+      const current = accountRef.current;
+
+      if (current && catalog.numbers.some((number) => number.id === current)) {
+        return;
+      }
+
+      const nextId = resolveInboxAccountId(catalog.numbers, {
+        rememberedAccountId: current,
+        defaultAccountId: catalog.defaultAccountId,
+      });
+
+      if (nextId !== current) {
+        switchAccount(nextId, {
+          persist: nextId !== null,
+          provisional:
+            catalog.numbers.find((number) => number.id === nextId) ?? null,
+        });
+      }
+    } catch {
+      // The switcher keeps the last list; the next poll tries again.
+    }
+  }, [switchAccount]);
+
+  // First paint: the numbers decide which inbox this is and the agents decide
+  // who can be assigned inside it. The resolved number's summary is read
+  // before the screen shows, so a workspace with a number never flashes the
+  // "connect a number" state while its first summary is in flight.
   React.useEffect(() => {
     let active = true;
 
-    Promise.all([fetchSummary(), fetchAgents()])
-      .then(([nextSummary, nextAgents]) => {
+    void (async () => {
+      try {
+        const [catalog, agentList] = await Promise.all([
+          fetchInboxNumbers(),
+          fetchAgents(),
+        ]);
+
         if (!active) return;
+
+        const resolvedId = resolveInboxAccountId(catalog.numbers, {
+          urlAccountId: initialAccountId,
+          rememberedAccountId: readRememberedAccountId(),
+          defaultAccountId: catalog.defaultAccountId,
+        });
+
+        numbersRef.current = catalog.numbers;
+        accountRef.current = resolvedId;
+
+        setNumbers(catalog.numbers);
+        setAgents(agentList.agents);
+        setAccountId(resolvedId);
+        setFilters((current) => ({
+          ...current,
+          accountId: resolvedId ?? undefined,
+        }));
+
+        if (resolvedId) {
+          rememberInboxAccountId(resolvedId);
+          syncAccountUrl(resolvedId);
+        }
+
+        const nextSummary = resolvedId ? await fetchSummary(resolvedId) : null;
+
+        if (!active) return;
+
         setSummary(nextSummary);
-        setAgents(nextAgents.agents);
         setError(null);
-      })
-      .catch((cause: unknown) => {
+      } catch (cause: unknown) {
         if (active) setError(readError(cause));
-      })
-      .finally(() => {
-        if (active) setBooted(true);
-      });
+      } finally {
+        if (active) {
+          bootedRef.current = true;
+          setBooted(true);
+        }
+      }
+    })();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialAccountId]);
 
   // Typing is debounced; everything else filters immediately.
   React.useEffect(() => {
@@ -290,12 +523,14 @@ export function InboxView({
   const directoryTerm = search.trim();
 
   React.useEffect(() => {
+    if (!booted || !accountId) return;
+
     let active = true;
 
     const timer = window.setTimeout(() => {
       setDirectoryLoading(true);
 
-      searchInboxContacts(directoryTerm || undefined, DIRECTORY_TAKE)
+      searchInboxContacts(directoryTerm || undefined, DIRECTORY_TAKE, accountId)
         .then((next) => {
           if (active) setDirectory(next.contacts);
         })
@@ -311,7 +546,7 @@ export function InboxView({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [directoryTerm, directoryTick]);
+  }, [directoryTerm, directoryTick, accountId, booted]);
 
   // Saving, importing or deleting a contact in the address book — in this tab
   // or another one — refreshes the suggested contacts without a reload. The
@@ -323,6 +558,8 @@ export function InboxView({
   }, []);
 
   React.useEffect(() => {
+    if (!booted || !filters.accountId) return;
+
     let active = true;
 
     // A page belongs to the filters it was read under. Until the first page of
@@ -350,7 +587,7 @@ export function InboxView({
     return () => {
       active = false;
     };
-  }, [filters]);
+  }, [filters, booted]);
 
   /**
    * How many answers this screen has installed for the open thread. A read
@@ -411,7 +648,11 @@ export function InboxView({
     let timer = 0;
 
     const tick = async (): Promise<void> => {
-      await Promise.all([refreshList(), refreshSummary()]);
+      if (bootedRef.current) {
+        // The queue, its summary and the switcher's per-number badges share
+        // one beat; the switcher also notices a number that disappeared.
+        await Promise.all([refreshList(), refreshSummary(), refreshNumbers()]);
+      }
 
       if (active) timer = window.setTimeout(tick, QUEUE_POLL_MS);
     };
@@ -422,7 +663,7 @@ export function InboxView({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [refreshList, refreshSummary]);
+  }, [refreshList, refreshSummary, refreshNumbers]);
 
   const openConversation = React.useCallback(
     async (id: string): Promise<void> => {
@@ -485,7 +726,10 @@ export function InboxView({
       setError(null);
 
       try {
-        const result = await startInboxConversation(contactId);
+        const result = await startInboxConversation(
+          contactId,
+          accountRef.current ?? undefined,
+        );
 
         // A brand-new thread may sit outside the first page the queue loaded.
         // Putting it at the head makes it visible in the list immediately; the
@@ -516,7 +760,7 @@ export function InboxView({
   // replay the handoff, then the thread is found or created from the timer for
   // the same reason the `?conversation=` link above is.
   React.useEffect(() => {
-    if (!initialContactId) return;
+    if (!initialContactId || !booted) return;
 
     const url = new URL(window.location.href);
 
@@ -529,12 +773,15 @@ export function InboxView({
       );
     }
 
+    // No live number to start the chat on: the empty state is the answer.
+    if (!accountRef.current) return;
+
     const timer = window.setTimeout(() => {
       void openContact(initialContactId);
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [initialContactId, openContact]);
+  }, [booted, initialContactId, openContact]);
 
   function handleSent(message: InboxMessage, ahead: InboxMessage[] = []): void {
     setThread((current) =>
@@ -661,6 +908,7 @@ export function InboxView({
     setThread(null);
     void refreshList();
     void refreshSummary();
+    void refreshNumbers();
   }
 
   function startResize(event: React.PointerEvent<HTMLDivElement>): void {
@@ -723,8 +971,8 @@ export function InboxView({
           className="w-full max-w-md"
           description={
             owner
-              ? "The inbox reads and replies from the number you connect on the WhatsApp page. Connect it once and every customer message lands here."
-              : "The workspace owner has not connected the WhatsApp number yet. Once it is in, customer messages land here — you work the owner's number, never one of your own."
+              ? "The inbox reads and replies from the numbers you connect on the WhatsApp page. Connect one number, or several — each gets its own inbox here."
+              : "The workspace owner has not connected a WhatsApp number yet. Once a number is in, customer messages land in its inbox — you work the owner's numbers, never one of your own."
           }
           icon={Inbox}
           title={
@@ -828,7 +1076,11 @@ export function InboxView({
             hasMore={nextCursor !== null}
             loading={listLoading}
             loadingMore={loadingMore}
+            numbers={numbers ?? []}
+            numbersLoading={numbers === null}
+            owner={owner}
             search={search}
+            selectedAccountId={accountId}
             selectedId={selectedId}
             startingContactId={startingContactId}
             unread={summary.unread}
@@ -837,6 +1089,7 @@ export function InboxView({
             onPickContact={handleStartContact}
             onSearchChange={setSearch}
             onSelect={(id) => void openConversation(id)}
+            onSelectAccount={(id) => switchAccount(id)}
           />
         </div>
 
@@ -974,4 +1227,20 @@ function readError(error: unknown): string {
 
 function clampWidth(width: number): number {
   return Math.min(LIST_MAX, Math.max(LIST_MIN, width));
+}
+
+/**
+ * Writes the selected number into the URL without adding a history entry.
+ * Other parameters and the hash are left as they were; the switcher owns only
+ * `accountId`. Runs in the browser only — server rendering never calls it.
+ */
+function syncAccountUrl(accountId: string | null): void {
+  if (typeof window === "undefined") return;
+
+  const url = new URL(window.location.href);
+  const search = withInboxAccountQuery(url.search, accountId);
+
+  if (search === url.search) return;
+
+  window.history.replaceState(null, "", `${url.pathname}${search}${url.hash}`);
 }

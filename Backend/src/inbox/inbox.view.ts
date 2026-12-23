@@ -58,6 +58,18 @@ export const CONVERSATION_SELECT = {
   contact: {
     select: { id: true, waId: true, profileName: true, phoneDisplay: true },
   },
+  /**
+   * The number that holds this thread. A thread belongs to exactly one number,
+   * so every screen — queue, thread header, prints — can name it without a
+   * second lookup. Safe facts only: never a token or a verify secret.
+   */
+  account: {
+    select: {
+      id: true,
+      label: true,
+      whatsapp: { select: { displayPhoneNumber: true, verifiedName: true } },
+    },
+  },
   assignedTo: {
     select: { id: true, fullName: true, email: true },
   },
@@ -127,6 +139,13 @@ export interface ConversationView {
     waId: string;
     name: string | null;
     phone: string | null;
+  };
+  /** The number this thread belongs to; `id` is the value to pass as accountId. */
+  account: {
+    id: string;
+    label: string | null;
+    displayPhoneNumber: string | null;
+    verifiedName: string | null;
   };
   assignedTo: { id: string; name: string | null; email: string } | null;
   /**
@@ -264,6 +283,12 @@ export function conversationView(row: ConversationSource): ConversationView {
       waId: row.contact.waId,
       name: row.contact.profileName,
       phone: row.contact.phoneDisplay,
+    },
+    account: {
+      id: row.account.id,
+      label: row.account.label,
+      displayPhoneNumber: row.account.whatsapp?.displayPhoneNumber ?? null,
+      verifiedName: row.account.whatsapp?.verifiedName ?? null,
     },
     assignedTo: row.assignedTo
       ? {

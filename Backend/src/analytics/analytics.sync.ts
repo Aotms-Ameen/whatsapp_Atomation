@@ -31,6 +31,11 @@ import {
   rateLimitCooldownMessage,
 } from "../whatsapp/meta-rate-limit";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import {
+  ANALYTICS_ACCOUNT_FIELDS,
+  resolveAnalyticsAccount,
+  type AnalyticsAccount,
+} from "./account-scope";
 
 /** Meta answers `template_analytics` for ninety days, so that is the window. */
 const WINDOW_DAYS = TEMPLATE_ANALYTICS_WINDOW_DAYS;
@@ -142,7 +147,7 @@ interface PricingDay {
 @Injectable()
 export class AnalyticsSyncService {
   private readonly logger = new Logger(AnalyticsSyncService.name);
-  /** One run per workspace at a time; the cron and the button must not race. */
+  /** One run per number at a time; the cron and the button must not race. */
   private readonly running = new Set<string>();
 
   constructor(
@@ -156,23 +161,44 @@ export class AnalyticsSyncService {
   /**
    * The Sync button's entry point. Tenancy is resolved from the caller's token,
    * never from the request, so a sync can only ever touch the caller's own
-   * workspace.
+   * workspace. A named number runs on its own token and WABA; an unnamed
+   * request keeps the legacy default-number behaviour.
    */
-  async syncFor(claims: AuthClaims, trigger: SyncTrigger): Promise<SyncOutcome> {
+  async syncFor(
+    claims: AuthClaims,
+    trigger: SyncTrigger,
+    accountId?: string,
+  ): Promise<SyncOutcome> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const wanted = accountId?.trim();
 
-    return this.syncWorkspace(workspaceId, trigger);
+    if (!wanted) return this.syncWorkspace(workspaceId, trigger);
+
+    const account = await resolveAnalyticsAccount(
+      this.prisma,
+      workspaceId,
+      wanted,
+    );
+
+    if (!account) {
+      throw new BadRequestException(
+        "No WhatsApp number is connected, so Meta has no analytics to report.",
+      );
+    }
+
+    return this.syncAccount(workspaceId, account, trigger);
   }
 
   /**
-   * Syncs every connected account, one after another.
+   * Syncs every live number, one after another.
    *
    * Sequential on purpose: Meta rate-limits per app, and every workspace shares
    * this app's quota, so parallel runs would convert one slow account into a
-   * read failure for all of them.
+   * read failure for all of them. Each number carries its own try/catch, so one
+   * number's failure or conflict never stops the others from being synced.
    */
   async syncAll(trigger: SyncTrigger): Promise<{
-    workspaces: number;
+    accounts: number;
     ok: number;
     failed: number;
   }> {
@@ -180,7 +206,7 @@ export class AnalyticsSyncService {
       // A disconnected row has no token to sync with; including it would record
       // a failed run for a number the customer deliberately turned off.
       where: { status: { not: "DISCONNECTED" } },
-      select: { workspaceId: true },
+      select: ANALYTICS_ACCOUNT_FIELDS,
       orderBy: { createdAt: "asc" },
     });
 
@@ -189,46 +215,37 @@ export class AnalyticsSyncService {
 
     for (const account of accounts) {
       try {
-        const outcome = await this.syncWorkspace(account.workspaceId, trigger);
+        const outcome = await this.syncAccount(account.workspaceId, account, trigger);
         if (outcome.status === SyncStatus.FAILED) failed += 1;
         else ok += 1;
       } catch (error) {
-        // A conflict means another worker already has this workspace; a broken
+        // A conflict means another worker already has this number; a broken
         // token means the account needs its owner. Neither stops the rest.
         failed += 1;
         this.logger.warn(
-          `Scheduled analytics sync skipped ${account.workspaceId}: ${explain(error)}`,
+          `Scheduled analytics sync skipped number ${account.id} in workspace ${account.workspaceId}: ${explain(error)}`,
         );
       }
 
       await pause(250);
     }
 
-    return { workspaces: accounts.length, ok, failed };
+    return { accounts: accounts.length, ok, failed };
   }
 
   /**
-   * One workspace's run. Throws 400 when nothing is connected and 409 when a
-   * run is already in flight, because both are the caller's to fix or retry.
+   * One workspace's default-number run. Throws 400 when nothing is connected,
+   * because that is the caller's to fix.
    */
   async syncWorkspace(
     workspaceId: string,
     trigger: SyncTrigger,
   ): Promise<SyncOutcome> {
-    if (this.running.has(workspaceId)) {
-      throw new ConflictException(
-        "An analytics sync is already running for this workspace.",
-      );
-    }
-
-    const account = await defaultAccount(this.prisma, workspaceId, {
-      id: true,
-      graphVersion: true,
-      businessAccountId: true,
-      accessTokenCipher: true,
-      currency: true,
-      insightsEnabledAt: true,
-    });
+    const account = await defaultAccount(
+      this.prisma,
+      workspaceId,
+      ANALYTICS_ACCOUNT_FIELDS,
+    );
 
     if (!account) {
       throw new BadRequestException(
@@ -236,12 +253,30 @@ export class AnalyticsSyncService {
       );
     }
 
-    this.running.add(workspaceId);
+    return this.syncAccount(workspaceId, account, trigger);
+  }
+
+  /**
+   * One number's run. Throws 409 when this number already has a run in flight,
+   * so the cron and the button cannot double-read the same WABA.
+   */
+  async syncAccount(
+    workspaceId: string,
+    account: AnalyticsAccount,
+    trigger: SyncTrigger,
+  ): Promise<SyncOutcome> {
+    if (this.running.has(account.id)) {
+      throw new ConflictException(
+        "An analytics sync is already running for this number.",
+      );
+    }
+
+    this.running.add(account.id);
 
     try {
       return await this.run(workspaceId, trigger, account);
     } finally {
-      this.running.delete(workspaceId);
+      this.running.delete(account.id);
     }
   }
 
@@ -257,14 +292,7 @@ export class AnalyticsSyncService {
   private async run(
     workspaceId: string,
     trigger: SyncTrigger,
-    account: {
-      id: string;
-      graphVersion: string;
-      businessAccountId: string;
-      accessTokenCipher: string | null;
-      currency: string | null;
-      insightsEnabledAt: Date | null;
-    },
+    account: AnalyticsAccount,
   ): Promise<SyncOutcome> {
     const startedAt = new Date();
     const run = await this.prisma.analyticsSyncRun.create({
@@ -285,6 +313,7 @@ export class AnalyticsSyncService {
       return this.fail(
         run,
         workspaceId,
+        account,
         "The stored access token cannot be read. Reconnect the number and sync again.",
       );
     }
@@ -298,6 +327,7 @@ export class AnalyticsSyncService {
       return this.fail(
         run,
         workspaceId,
+        account,
         rateLimitCooldownMessage(open.openUntil - Date.now()),
       );
     }
@@ -330,18 +360,16 @@ export class AnalyticsSyncService {
       problems.push(`Billing currency: ${explain(error)}`);
     }
 
-    const catalogue = await this.prisma.messageTemplate.findMany({
-      where: { workspaceId, metaId: { not: null } },
-      select: { id: true, metaId: true, name: true, category: true },
-    });
+    const catalogue = await this.templateCatalogue(workspaceId, account);
 
     const byMetaId = new Map(
       catalogue.flatMap((row) => (row.metaId ? [[row.metaId, row] as const] : [])),
     );
 
     let templateRows = 0;
+    const insightsOn = await this.insightsFor(workspaceId, account);
 
-    if (!account.insightsEnabledAt) {
+    if (!insightsOn) {
       problems.push(
         "Per-template insights are off for this account, so Meta reports no template spend. Turning them on is one-way and happens on the Templates screen.",
       );
@@ -472,6 +500,60 @@ export class AnalyticsSyncService {
       startedAt: startedAt.toISOString(),
       finishedAt: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Meta's template ids for the WABA this number belongs to. Rows written
+   * before templates carried a WABA belong to the default number's WABA, so
+   * only that WABA's sync includes them.
+   */
+  private async templateCatalogue(
+    workspaceId: string,
+    account: AnalyticsAccount,
+  ): Promise<{ id: string; metaId: string | null; name: string; category: string }[]> {
+    const fallback = await defaultAccount(this.prisma, workspaceId, {
+      businessAccountId: true,
+    });
+    const ownsLegacy =
+      !fallback || fallback.businessAccountId === account.businessAccountId;
+
+    return this.prisma.messageTemplate.findMany({
+      where: {
+        workspaceId,
+        metaId: { not: null },
+        ...(ownsLegacy
+          ? {
+              OR: [
+                { businessAccountId: account.businessAccountId },
+                { businessAccountId: null },
+              ],
+            }
+          : { businessAccountId: account.businessAccountId }),
+      },
+      select: { id: true, metaId: true, name: true, category: true },
+    });
+  }
+
+  /**
+   * Per-template insights are a WABA-level one-way switch on Meta's side, so
+   * any number on that WABA having turned them on covers every sibling.
+   */
+  private async insightsFor(
+    workspaceId: string,
+    account: AnalyticsAccount,
+  ): Promise<boolean> {
+    if (account.insightsEnabledAt) return true;
+
+    const sibling = await this.prisma.whatsAppAccount.findFirst({
+      where: {
+        workspaceId,
+        businessAccountId: account.businessAccountId,
+        insightsEnabledAt: { not: null },
+      },
+      select: { id: true },
+    });
+
+    return sibling !== null;
   }
 
   /**
@@ -860,6 +942,7 @@ export class AnalyticsSyncService {
   private async fail(
     run: AnalyticsSyncRun,
     workspaceId: string,
+    account: AnalyticsAccount,
     message: string,
   ): Promise<SyncOutcome> {
     await this.prisma.analyticsSyncRun.update({
@@ -871,11 +954,18 @@ export class AnalyticsSyncService {
       where: { workspaceId },
       create: {
         workspaceId,
+        whatsappAccountId: account.id,
+        wabaId: account.businessAccountId,
         costStatus: CostStatus.UNAVAILABLE,
         lastRunAt: run.startedAt,
         lastError: message,
       },
-      update: { lastRunAt: run.startedAt, lastError: message },
+      update: {
+        whatsappAccountId: account.id,
+        wabaId: account.businessAccountId,
+        lastRunAt: run.startedAt,
+        lastError: message,
+      },
     });
 
     return {

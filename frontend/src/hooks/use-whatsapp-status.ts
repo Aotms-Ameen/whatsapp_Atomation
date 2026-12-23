@@ -11,7 +11,14 @@ import {
   type ConnectionStatus,
 } from "@/lib/api/whatsapp-status";
 
-const UNKNOWN: ConnectionStatus = { state: "none", reason: null, number: null };
+const UNKNOWN: ConnectionStatus = {
+  state: "none",
+  reason: null,
+  number: null,
+  accounts: [],
+  count: 0,
+  liveCount: 0,
+};
 
 /**
  * The sidebar's colour, kept current without polling.

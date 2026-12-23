@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import {
   ApiError,
   startHistorySync,
+  syncAccount,
   type CoexistenceSync,
 } from "./api";
 
@@ -33,7 +34,14 @@ export function syncState(sync: CoexistenceSync): SyncState {
   return "idle";
 }
 
-export function CoexistenceCard({ sync }: { sync: CoexistenceSync }) {
+export function CoexistenceCard({
+  sync,
+  accountId,
+}: {
+  sync: CoexistenceSync;
+  /** When set, the retry names this number instead of the workspace default. */
+  accountId?: string;
+}) {
   const toast = useToast();
   const [current, setCurrent] = React.useState(sync);
   const [pending, setPending] = React.useState(false);
@@ -44,7 +52,9 @@ export function CoexistenceCard({ sync }: { sync: CoexistenceSync }) {
     setPending(true);
 
     try {
-      const result = await startHistorySync();
+      const result = accountId
+        ? await syncAccount(accountId)
+        : await startHistorySync();
       setCurrent(result.sync);
 
       toast.push({

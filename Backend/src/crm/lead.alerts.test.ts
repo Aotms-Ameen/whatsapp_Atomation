@@ -119,6 +119,13 @@ function build(
     stored?: Record<string, unknown> | null;
     /** The customer's number, when a test needs it to match somebody's own. */
     customerWaId?: string;
+    /** The number the conversation lives on; alerts must send from this one. */
+    conversationAccountId?: string;
+    /**
+     * Credentials per account id, for the two-number regression. When absent
+     * the single fixture account `acct-1` answers as before.
+     */
+    accounts?: Record<string, { phoneNumberId: string; accessTokenCipher: string }>;
   } = {},
 ) {
   const sent: Record<string, unknown>[] = [];
@@ -130,6 +137,7 @@ function build(
   const conversationQueries: Record<string, unknown>[] = [];
   const rosterQueries: Record<string, unknown>[] = [];
   const windowQueries: Record<string, unknown>[] = [];
+  const accountQueries: Record<string, unknown>[] = [];
 
   const prisma = {
     conversation: {
@@ -139,7 +147,7 @@ function build(
         if (options.outsideScope) return null;
 
         return {
-          accountId: "acct-1",
+          accountId: options.conversationAccountId ?? "acct-1",
           assignedToUserId: options.assigned ?? null,
           contact: {
             profileName: "Dosa",
@@ -244,11 +252,27 @@ function build(
         options.approved === false ? [] : [{ language: options.language ?? "en" }],
     },
     whatsAppAccount: {
-      findFirst: async () => ({
-        phoneNumberId: "p-1",
-        graphVersion: "v23.0",
-        accessTokenCipher: "sealed",
-      }),
+      findFirst: async (args: { where: { id?: string } }) => {
+        accountQueries.push(args.where);
+
+        if (options.accounts) {
+          const row = options.accounts[args.where.id ?? ""];
+
+          return row
+            ? {
+                phoneNumberId: row.phoneNumberId,
+                graphVersion: "v23.0",
+                accessTokenCipher: row.accessTokenCipher,
+              }
+            : null;
+        }
+
+        return {
+          phoneNumberId: "p-1",
+          graphVersion: "v23.0",
+          accessTokenCipher: "sealed",
+        };
+      },
     },
   } as unknown as PrismaService;
 
@@ -279,6 +303,7 @@ function build(
     conversationQueries,
     rosterQueries,
     windowQueries,
+    accountQueries,
   };
 }
 
@@ -316,6 +341,50 @@ test("a price question goes to the assignee's own number, from the business numb
   // The clock starts when Meta confirms, not when we asked.
   assert.equal(inserted[0].sentAt, undefined);
   assert.equal(inserted[0].recipientPhone, "919000000002");
+});
+
+test("a lead on a second number is alerted from that number's own credentials", async () => {
+  const { alerts, sent, accountQueries, windowQueries } = build({
+    assigned: "user-2",
+    conversationAccountId: "acct-2",
+    accounts: {
+      "acct-2": { phoneNumberId: "p-2", accessTokenCipher: "sealed-2" },
+    },
+  });
+
+  await alerts.consider("ws-1", "c-1", "what is the price of R50-M?", plan());
+
+  assert.equal(sent.length, 1);
+
+  const message = sent[0] as { phoneNumberId: string; token: string };
+
+  assert.equal(message.phoneNumberId, "p-2");
+  assert.equal(message.token, "open:sealed-2");
+  // The account lookup and the employee-window read both name the
+  // conversation's number, not the workspace default.
+  assert.equal(accountQueries[0].id, "acct-2");
+  assert.equal(windowQueries[0].accountId, "acct-2");
+});
+
+test("the free-form alert on a second number uses that number's own credentials", async () => {
+  const { alerts, texts, sent } = build({
+    assigned: "user-2",
+    conversationAccountId: "acct-2",
+    accounts: {
+      "acct-2": { phoneNumberId: "p-2", accessTokenCipher: "sealed-2" },
+    },
+    employeeLastInboundAt: new Date(Date.now() - 60 * 60 * 1000),
+  });
+
+  await alerts.consider("ws-1", "c-1", "how much?", plan());
+
+  assert.equal(sent.length, 0);
+  assert.equal(texts.length, 1);
+
+  const message = texts[0] as { phoneNumberId: string; token: string };
+
+  assert.equal(message.phoneNumberId, "p-2");
+  assert.equal(message.token, "open:sealed-2");
 });
 
 test("with no template named nothing is sent — that is the off switch", async () => {

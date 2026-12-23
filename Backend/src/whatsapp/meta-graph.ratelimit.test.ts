@@ -124,6 +124,56 @@ test("usage headers at the ceiling open the breaker even when the call succeeds"
   assert.equal(limits.snapshot("waba-1").lastUsage?.peakPercent, 100);
 });
 
+test("another asset's usage header does not open this node's breaker", async () => {
+  const limits = new MetaRateLimitService(config());
+
+  respond(business, 200, {
+    "x-business-use-case-usage": JSON.stringify({
+      "waba-other": [
+        {
+          type: "whatsapp_business_account",
+          call_count: 100,
+          total_time: 100,
+        },
+      ],
+    }),
+  });
+
+  await graph(limits).getBusinessAccount("v23.0", "waba-1", "tok");
+
+  // The ceiling belongs to another account; this node and the other asset are
+  // both left untouched by a response addressed to waba-1.
+  assert.equal(limits.openFor("waba-1"), null);
+  assert.equal(limits.openFor("waba-other"), null);
+  assert.equal(limits.snapshot("waba-1").lastUsage?.peakPercent, null);
+});
+
+test("a #80008 on one WABA's phone list opens only that WABA", async () => {
+  const limits = new MetaRateLimitService(config());
+
+  respond(
+    { error: { message: "(#80008) too many calls to this account", code: 80008 } },
+    400,
+  );
+
+  let caught: unknown;
+  try {
+    await graph(limits).listBusinessPhoneNumbers({
+      version: "v23.0",
+      businessAccountId: "waba-1",
+      token: "tok",
+    });
+  } catch (error) {
+    caught = error;
+  }
+
+  assert.ok(caught instanceof MetaRequestError);
+  assert.equal(caught.code, 80008);
+  assert.ok(limits.openFor("waba-1"));
+  assert.equal(limits.openFor("waba-2"), null);
+  assert.equal(limits.openFor("phone-1"), null);
+});
+
 test("a non-rate-limit Meta error attaches headers without opening the breaker", async () => {
   const limits = new MetaRateLimitService(config());
 

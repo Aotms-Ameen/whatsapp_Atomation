@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
@@ -19,6 +20,7 @@ import { WorkspaceRolesGuard } from "../workspaces/workspace-roles.guard";
 import { ConnectWhatsAppDto } from "./dto/connect-whatsapp.dto";
 import { EmbeddedSignupDto } from "./dto/embedded-signup.dto";
 import { CreateQrCodeDto, UpdateQrCodeDto } from "./dto/qr-code.dto";
+import { RenameAccountDto } from "./dto/rename-account.dto";
 import { WhatsAppService } from "./whatsapp.service";
 
 @Controller("v1/whatsapp")
@@ -64,6 +66,11 @@ export class WhatsAppController {
    * POST /api/v1/whatsapp/embedded-signup — the browser forwards the code and
    * the two ids Meta's dialog returned; the server does the rest.
    *
+   * A coexistence finish over a WABA holding several numbers answers 409
+   * `NUMBER_CHOICE_REQUIRED` with the list and a sealed `selectionToken`; the
+   * browser then resubmits `{ selectionToken, phoneNumberId }` so the spent
+   * single-use code is never replayed.
+   *
    * Unlike `connect`, a refusal is a 4xx/5xx with one readable sentence: there
    * is no per-field breakdown to render because the customer typed nothing.
    */
@@ -76,6 +83,94 @@ export class WhatsAppController {
     @Body() dto: EmbeddedSignupDto,
   ) {
     return this.whatsapp.connectEmbedded(claims, dto);
+  }
+
+  /**
+   * GET /api/v1/whatsapp/accounts — every number the workspace holds, default
+   * first. Safe public facts only: a member sees labels and health, never a
+   * token, hint or verify secret.
+   */
+  @Get("accounts")
+  accounts(@CurrentUser() claims: AuthClaims) {
+    return this.whatsapp.listAccounts(claims);
+  }
+
+  /** Per-number connection details, including the verify token for manual rows. */
+  @Get("accounts/:id/connection")
+  @Roles("OWNER")
+  accountConnection(
+    @CurrentUser() claims: AuthClaims,
+    @Param("id") id: string,
+  ) {
+    return this.whatsapp.accountConnection(claims, id);
+  }
+
+  /** PATCH /accounts/:id — rename a number; an empty label clears it. */
+  @Patch("accounts/:id")
+  @Roles("OWNER")
+  renameAccount(
+    @CurrentUser() claims: AuthClaims,
+    @Param("id") id: string,
+    @Body() dto: RenameAccountDto,
+  ) {
+    return this.whatsapp.renameAccount(claims, id, dto);
+  }
+
+  /** POST /accounts/:id/default — move the workspace default transactionally. */
+  @Post("accounts/:id/default")
+  @Roles("OWNER")
+  @HttpCode(200)
+  setDefaultAccount(
+    @CurrentUser() claims: AuthClaims,
+    @Param("id") id: string,
+  ) {
+    return this.whatsapp.setDefaultAccount(claims, id);
+  }
+
+  /** Re-check this number against Meta; other numbers are untouched. */
+  @Post("accounts/:id/check")
+  @Roles("OWNER")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  checkAccount(@CurrentUser() claims: AuthClaims, @Param("id") id: string) {
+    return this.whatsapp.checkAccount(claims, id);
+  }
+
+  /** Coexistence sync retry for this number only. */
+  @Post("accounts/:id/sync")
+  @Roles("OWNER")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  syncAccount(@CurrentUser() claims: AuthClaims, @Param("id") id: string) {
+    return this.whatsapp.syncAccount(claims, id);
+  }
+
+  /** Business profile for this number; members may read it. */
+  @Get("accounts/:id/profile")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  accountProfile(@CurrentUser() claims: AuthClaims, @Param("id") id: string) {
+    return this.whatsapp.profileForAccount(claims, id);
+  }
+
+  /** Soft-disconnect this number; history stays and other numbers stay live. */
+  @Delete("accounts/:id")
+  @Roles("OWNER")
+  disconnectAccount(
+    @CurrentUser() claims: AuthClaims,
+    @Param("id") id: string,
+  ) {
+    return this.whatsapp.disconnectAccount(claims, id);
+  }
+
+  /** New verify token for one manual number; handshake reset on that row only. */
+  @Post("accounts/:id/verify-token/rotate")
+  @Roles("OWNER")
+  @HttpCode(200)
+  rotateAccountVerifyToken(
+    @CurrentUser() claims: AuthClaims,
+    @Param("id") id: string,
+  ) {
+    return this.whatsapp.rotateVerifyTokenForAccount(claims, id);
   }
 
   /**
@@ -109,13 +204,17 @@ export class WhatsAppController {
 
   /**
    * GET /api/v1/whatsapp/profile — the business profile customers see, read
-   * from Meta for the stored number. Throttled like `connect` because every
-   * call is a Graph request rather than a database read.
+   * from Meta for the stored number. `accountId` picks one number; blank keeps
+   * the default number. Throttled like `connect` because every call is a Graph
+   * request rather than a database read.
    */
   @Get("profile")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  profile(@CurrentUser() claims: AuthClaims) {
-    return this.whatsapp.profileFor(claims);
+  profile(
+    @CurrentUser() claims: AuthClaims,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.whatsapp.profileFor(claims, accountId);
   }
 
   /** POST /api/v1/whatsapp/verify-token/rotate — new token, handshake reset. */
@@ -135,8 +234,11 @@ export class WhatsAppController {
   @Get("qr-codes")
   @RequiresModule("qr-codes")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  qrCodes(@CurrentUser() claims: AuthClaims) {
-    return this.whatsapp.qrCodes(claims);
+  qrCodes(
+    @CurrentUser() claims: AuthClaims,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.whatsapp.qrCodes(claims, accountId);
   }
 
   @Post("qr-codes")
@@ -146,8 +248,9 @@ export class WhatsAppController {
   createQrCode(
     @CurrentUser() claims: AuthClaims,
     @Body() dto: CreateQrCodeDto,
+    @Query("accountId") accountId?: string,
   ) {
-    return this.whatsapp.createQrCode(claims, dto);
+    return this.whatsapp.createQrCode(claims, dto, accountId);
   }
 
   /** PATCH, not PUT: the prefilled message is the only field being replaced. */
@@ -159,16 +262,21 @@ export class WhatsAppController {
     @CurrentUser() claims: AuthClaims,
     @Param("code") code: string,
     @Body() dto: UpdateQrCodeDto,
+    @Query("accountId") accountId?: string,
   ) {
-    return this.whatsapp.updateQrCode(claims, code, dto);
+    return this.whatsapp.updateQrCode(claims, code, dto, accountId);
   }
 
   @Delete("qr-codes/:code")
   @RequiresModule("qr-codes")
   @Roles("OWNER")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  deleteQrCode(@CurrentUser() claims: AuthClaims, @Param("code") code: string) {
-    return this.whatsapp.removeQrCode(claims, code);
+  deleteQrCode(
+    @CurrentUser() claims: AuthClaims,
+    @Param("code") code: string,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.whatsapp.removeQrCode(claims, code, accountId);
   }
 
   /**

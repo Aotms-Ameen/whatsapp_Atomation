@@ -30,11 +30,14 @@ const APPROVED = "APPROVED";
  * `tap_target_configuration` override.
  */
 export function TemplatePanel({
+  accountId,
   conversationId,
   locked,
   onModeChange,
   onSent,
 }: {
+  /** The conversation's number: templates are listed only from its WABA. */
+  accountId: string | null;
   conversationId: string;
   locked: boolean;
   onModeChange: (mode: ComposerMode) => void;
@@ -56,16 +59,24 @@ export function TemplatePanel({
    * synchronously would re-render the whole thread panel on open.
    */
   const load = React.useCallback(() => {
-    fetchSendableTemplates()
-      .then((payload) =>
-        setTemplates(payload.templates.filter((row) => row.status === APPROVED)),
-      )
+    fetchSendableTemplates(accountId)
+      .then((payload) => {
+        const approved = payload.templates.filter(
+          (row) => row.status === APPROVED,
+        );
+        setTemplates(approved);
+        // Moving to another number switches WABAs; a template from the old
+        // list cannot be sent from this one, so its selection is dropped.
+        setSelectedId((current) =>
+          approved.some((row) => row.id === current) ? current : "",
+        );
+      })
       .catch((cause: unknown) => {
         setLoadError(
           cause instanceof ApiError ? cause.message : "Could not load templates.",
         );
       });
-  }, []);
+  }, [accountId]);
 
   React.useEffect(() => {
     load();
@@ -181,7 +192,8 @@ export function TemplatePanel({
 
         {templates?.length === 0 ? (
           <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-            No approved templates yet.{" "}
+            No approved templates for this number&apos;s WhatsApp Business
+            account yet.{" "}
             <Link
               className="font-medium text-brand underline-offset-2 hover:underline"
               href="/workspace/templates"

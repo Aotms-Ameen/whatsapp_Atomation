@@ -79,3 +79,6 @@ Thumbs.db
 Desktop.ini
 .vercel/
 
+
+# Local disposable PostgreSQL test cluster
+.local-pg/

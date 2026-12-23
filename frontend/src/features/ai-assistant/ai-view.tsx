@@ -21,6 +21,11 @@ import {
   fetchAgents,
 } from "./api";
 import type { Agent, ChannelAccountOption } from "./types";
+import {
+  creatorAccountTarget,
+  openCreatorAccounts,
+  showsCreatorPicker,
+} from "./account-picker";
 import { ActivityTable } from "./components/activity-table";
 import { AgentForm } from "./components/agent-form";
 import { Playground } from "./components/playground";
@@ -171,15 +176,13 @@ export function AiView() {
   }, []);
 
   // An agent answers on exactly one account, so the creator names it. A
-  // disconnected row is still listed — the badge has to say "disconnected"
-  // rather than the agent silently vanishing from the picker — but it cannot
-  // be chosen, which is the same rule the server enforces.
-  const openAccounts = accounts.filter((row) => row.status !== "DISCONNECTED");
+  // disconnected account is left out of the picker — the server refuses it as a
+  // target — while an agent already bound to one still shows the
+  // "Account disconnected" card below.
+  const openAccounts = openCreatorAccounts(accounts);
   const preferred = openAccounts[0] ?? null;
-  const target =
-    boundTo && openAccounts.some((row) => row.id === boundTo)
-      ? boundTo
-      : (preferred?.id ?? null);
+  const target = creatorAccountTarget(accounts, boundTo);
+  const pickAccount = showsCreatorPicker(accounts);
 
   async function create() {
     const trimmed = name.trim();
@@ -311,7 +314,7 @@ export function AiView() {
         void create();
       }}
     >
-      {openAccounts.length > 1 ? (
+      {pickAccount ? (
         <select
           aria-label="Account this agent answers on"
           className="h-9 max-w-[15rem] rounded-lg border border-input bg-background px-2 text-[13px] text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]"
@@ -508,8 +511,9 @@ export function AiView() {
                 </p>
                 {onDuty > 1 ? (
                   <p className="mt-1 max-w-[22rem] text-[11px] leading-relaxed text-muted-foreground">
-                    {onDuty} agents are on duty. A new conversation goes to the
-                    one whose description fits it, and keeps that agent.
+                    {onDuty} agents are on duty across your accounts. Each account
+                    routes to its own agents, and a conversation keeps the one
+                    that answered.
                   </p>
                 ) : null}
               </div>

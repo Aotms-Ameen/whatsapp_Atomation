@@ -12,6 +12,10 @@ import {
 import { useOnboardingProgress } from "@/hooks/use-onboarding-progress";
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import { cn } from "@/lib/utils";
+import {
+  connectedHeadline,
+  connectionWebhookCopy,
+} from "@/lib/workspace/connection-summary";
 
 /**
  * Dashboard widgets that are chrome rather than charts: the setup checklist
@@ -102,6 +106,7 @@ export function ConnectionWidget() {
   const status = useWhatsAppStatus();
   const number = status.number;
   const live = status.state === "live";
+  const multiple = status.count > 1;
 
   const rows = [
     [
@@ -110,12 +115,18 @@ export function ConnectionWidget() {
     ],
     [
       "Phone number",
-      number?.display ?? (number ? `id ${number.phoneNumberId}` : "None registered"),
+      multiple
+        ? number?.display
+          ? `${number.display} +${status.count - 1} more`
+          : `${status.count} numbers`
+        : (number?.display ?? (number ? `id ${number.phoneNumberId}` : "None registered")),
     ],
     [
       "Webhook",
       live
-        ? "Receiving events"
+        ? multiple
+          ? `Receiving on ${status.liveCount} of ${status.count}`
+          : "Receiving events"
         : number?.receiving
           ? "Awaiting the first delivery"
           : "Not configured",
@@ -125,11 +136,20 @@ export function ConnectionWidget() {
   ] as const;
 
   const badge = live
-    ? { dot: "bg-lime", label: "Live" }
+    ? {
+        dot: "bg-lime",
+        label: multiple ? `Live · ${status.liveCount}/${status.count}` : "Live",
+      }
     : status.state === "pending"
-      ? { dot: "bg-warning", label: "Waiting for Meta" }
+      ? {
+          dot: "bg-warning",
+          label: multiple ? `Waiting for Meta · ${status.count}` : "Waiting for Meta",
+        }
       : status.state === "error"
-        ? { dot: "bg-destructive", label: "Needs attention" }
+        ? {
+            dot: "bg-destructive",
+            label: multiple ? `Attention · ${status.count}` : "Needs attention",
+          }
         : { dot: "bg-muted-foreground", label: "Not connected" };
 
   return (
@@ -146,12 +166,15 @@ export function ConnectionWidget() {
 
       <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
         {status.state === "error"
-          ? (status.reason ??
-            "Meta no longer accepts the stored credentials. Open the settings to fix them.")
+          ? `${connectedHeadline(status)}. ${status.reason ?? "Meta no longer accepts the stored credentials. Open the settings to fix them."}`
           : live
-            ? "Meta delivers events here directly, so campaigns, the inbox and the chatbot are live."
+            ? multiple
+              ? `${connectedHeadline(status)}. ${connectionWebhookCopy(status)}`
+              : "Meta delivers events here directly, so campaigns, the inbox and the chatbot are live."
             : number
-              ? "Saved and verified. Meta has not confirmed the webhook yet, so nothing is delivered."
+              ? multiple
+                ? `${connectedHeadline(status)}. Meta has not confirmed the webhook yet, so nothing is delivered.`
+                : "Saved and verified. Meta has not confirmed the webhook yet, so nothing is delivered."
               : "Campaigns, the inbox and chatbot replies all need a verified Business number."}
       </p>
 
@@ -172,7 +195,11 @@ export function ConnectionWidget() {
         className="mt-auto inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-brand px-3 text-xs font-semibold text-brand-foreground transition-colors hover:bg-brand/90 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
       >
         <PlugZap className="size-3.5" aria-hidden="true" />
-        {number ? "Manage the connection" : "Start the connection"}
+        {multiple
+          ? "Manage the connections"
+          : number
+            ? "Manage the connection"
+            : "Start the connection"}
         <ArrowUpRight className="size-3.5" aria-hidden="true" />
       </Link>
     </div>

@@ -3,11 +3,12 @@ import { request } from "./http";
 /** The four signals the sidebar dot can show. */
 export type ConnectionState = "none" | "pending" | "live" | "error";
 
-/**
- * The facts about the registered number the API sends alongside the state, so
- * the Overview can name the channel without fetching the whole connection.
- */
+/** One live number, as the status route names it for the sidebar and pickers. */
 export interface ConnectionNumber {
+  id: string;
+  accountId: string;
+  label: string | null;
+  isDefault: boolean;
   phoneNumberId: string;
   businessAccountId: string;
   display: string | null;
@@ -25,6 +26,12 @@ export interface ConnectionStatus {
   /** Only set for `error`: the sentence the tooltip shows. */
   reason: string | null;
   number: ConnectionNumber | null;
+  /** Every live number, default first; disconnected rows are left out. */
+  accounts: ConnectionNumber[];
+  /** How many live numbers the workspace holds. */
+  count: number;
+  /** How many of those are currently receiving. */
+  liveCount: number;
 }
 
 /**

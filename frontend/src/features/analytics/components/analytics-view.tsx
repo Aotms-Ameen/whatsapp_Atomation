@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  ChevronDown,
   CircleAlert,
   Coins,
   Inbox,
@@ -18,6 +19,10 @@ import { EmptyState } from "@/components/workspace/empty-state";
 import { StatCard } from "@/components/workspace/stat-card";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -26,6 +31,15 @@ import {
   type AnalyticsReport,
   type SyncOutcome,
 } from "../api";
+import {
+  analyticsAccountFromSearch,
+  analyticsNumberDetail,
+  analyticsNumberTitle,
+  findAnalyticsNumber,
+  resolveAnalyticsAccountId,
+  usableAnalyticsNumbers,
+  withAnalyticsAccountQuery,
+} from "../scope";
 import { SpendChart } from "./spend-chart";
 import { TemplateTable } from "./template-table";
 
@@ -45,13 +59,15 @@ const DATE_INPUT =
   "h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]";
 
 /**
- * Template cost and usage.
+ * Template cost and usage for one connected number.
  *
  * Every figure is a stored snapshot of what Meta reported at the last sync;
  * this screen never asks Meta itself, so the numbers always agree with the
- * "last synced" line printed under them. Where Meta returned no charge the
- * screen shows a dash and the server's sentence explaining why — never a zero,
- * because zero is a figure and this is an absence.
+ * "last synced" line printed under them. Meta reports template and pricing
+ * figures per WhatsApp Business account, so the picker scopes the screen to
+ * one number's WABA. Where Meta returned no charge the screen shows a dash and
+ * the server's sentence explaining why — never a zero, because zero is a
+ * figure and this is an absence.
  */
 export function AnalyticsView() {
   const { role } = useAccess();
@@ -67,6 +83,8 @@ export function AnalyticsView() {
   } | null>(null);
   const [category, setCategory] = React.useState<Category>("ALL");
 
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[] | null>(null);
+  const [accountId, setAccountId] = React.useState<string | null>(null);
   const [report, setReport] = React.useState<AnalyticsReport | null>(null);
   const [busy, setBusy] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -76,13 +94,57 @@ export function AnalyticsView() {
   const [outcome, setOutcome] = React.useState<SyncOutcome | null>(null);
   const [syncError, setSyncError] = React.useState<string | null>(null);
 
+  const numbersReady = numbers !== null;
+  const availableNumbers = numbers ?? [];
+  const selectedNumber = findAnalyticsNumber(availableNumbers, accountId);
+  const soleNumber = availableNumbers.length === 1 ? availableNumbers[0] : null;
+
+  // Which number the screen reports on. The URL may name one on the first
+  // paint; otherwise the workspace default opens, matching the API fallback.
   React.useEffect(() => {
+    let active = true;
+
+    fetchWorkspaceNumbers()
+      .then((payload) => {
+        if (!active) return;
+
+        const usable = usableAnalyticsNumbers(payload.accounts);
+
+        setNumbers(usable);
+        setAccountId((current) =>
+          resolveAnalyticsAccountId(
+            usable,
+            current ?? analyticsAccountFromSearch(window.location.search),
+            payload.defaultAccountId,
+          ),
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+
+        // The report can still open on the server's default number; the
+        // picker just has nothing else to offer until the next load succeeds.
+        setNumbers([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  // The report is stored per workspace, scoped to the selected number's WABA.
+  // Waiting for the numbers to resolve avoids a first fetch that would be
+  // immediately replaced by the default number's request.
+  React.useEffect(() => {
+    if (!numbersReady) return;
+
     let active = true;
 
     fetchReport({
       from: range?.from,
       to: range?.to,
       category: category === "ALL" ? undefined : category,
+      accountId: accountId ?? undefined,
     })
       .then((next) => {
         if (!active) return;
@@ -100,7 +162,7 @@ export function AnalyticsView() {
     return () => {
       active = false;
     };
-  }, [range, category, attempt]);
+  }, [range, category, attempt, accountId, numbersReady]);
 
   async function sync() {
     setSyncing(true);
@@ -108,7 +170,7 @@ export function AnalyticsView() {
     setOutcome(null);
 
     try {
-      setOutcome(await syncAnalytics());
+      setOutcome(await syncAnalytics(accountId));
     } catch (caught) {
       setSyncError(readError(caught));
     } finally {
@@ -116,6 +178,25 @@ export function AnalyticsView() {
       // Refetch either way: a partial run still wrote the rows it managed.
       setAttempt((count) => count + 1);
     }
+  }
+
+  function chooseAccount(nextId: string): void {
+    if (!nextId || nextId === accountId) return;
+
+    // Drop the old number's figures at once: leaving them under the new
+    // selection would show one number's spend under another's name.
+    setReport(null);
+    setError(null);
+    setOutcome(null);
+    setSyncError(null);
+    setBusy(true);
+    setAccountId(nextId);
+
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${withAnalyticsAccountQuery(window.location.search, nextId)}${window.location.hash}`,
+    );
   }
 
   function preset(days: number) {
@@ -132,53 +213,109 @@ export function AnalyticsView() {
       : 0
     : (report?.window?.days ?? 0);
 
+  const numberBar =
+    availableNumbers.length > 0 ? (
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            Analytics for this number
+          </p>
+
+          {availableNumbers.length > 1 ? (
+            <div className="relative mt-1 max-w-sm">
+              <select
+                aria-label="Analytics for number"
+                className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background pr-8 pl-3 text-[13px] font-medium text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]"
+                onChange={(event) => chooseAccount(event.target.value)}
+                value={accountId ?? ""}
+              >
+                {availableNumbers.map((number) => (
+                  <option key={number.id} value={number.id}>
+                    {analyticsNumberTitle(number)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
+          ) : soleNumber ? (
+            <p className="mt-1 truncate text-[13.5px] font-medium text-foreground">
+              {analyticsNumberTitle(soleNumber)}
+            </p>
+          ) : null}
+
+          {selectedNumber ? (
+            <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
+              {analyticsNumberDetail(selectedNumber)}
+            </p>
+          ) : null}
+        </div>
+
+        <p className="max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+          Meta reports figures per WhatsApp Business account, so numbers on the
+          same business account share them. Each number syncs on its own.
+        </p>
+      </div>
+    ) : null;
+
   if (!report && busy) {
     return (
-      <div className="grid h-64 place-items-center rounded-xl border border-border bg-card">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      <div className="space-y-4">
+        {numberBar}
+        <div className="grid h-64 place-items-center rounded-xl border border-border bg-card">
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        </div>
       </div>
     );
   }
 
   if (!report) {
     return (
-      <div className="rounded-xl border border-border bg-card p-6">
-        <h2 className="text-sm font-semibold text-foreground">
-          The analytics could not be read
-        </h2>
-        <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
-          {error ?? "The request failed before the figures arrived."}
-        </p>
-        <Button
-          className="mt-4"
-          onClick={() => {
-            setBusy(true);
-            setAttempt((count) => count + 1);
-          }}
-          type="button"
-          variant="outline"
-        >
-          <RefreshCw />
-          Try again
-        </Button>
+      <div className="space-y-4">
+        {numberBar}
+        <div className="rounded-xl border border-border bg-card p-6">
+          <h2 className="text-sm font-semibold text-foreground">
+            The analytics could not be read
+          </h2>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+            {error ?? "The request failed before the figures arrived."}
+          </p>
+          <Button
+            className="mt-4"
+            onClick={() => {
+              setBusy(true);
+              setAttempt((count) => count + 1);
+            }}
+            type="button"
+            variant="outline"
+          >
+            <RefreshCw />
+            Try again
+          </Button>
+        </div>
       </div>
     );
   }
 
   if (!report.connected) {
     return (
-      <EmptyState
-        action={<ConnectWhatsAppAction />}
-        description={
-          owner
-            ? "Spend and delivery figures belong to a WhatsApp Business account. Connect a number and press Sync: Meta reports the last ninety days of template activity, and this screen stores it."
-            : "Spend and delivery figures belong to the workspace's WhatsApp Business account. The owner has not connected the number yet, so there is nothing to sync."
-        }
-        icon={Coins}
-        title={
-          owner ? "Connect a WhatsApp number" : "Waiting for the owner to connect"
-        }
-      />
+      <div className="space-y-4">
+        {numberBar}
+        <EmptyState
+          action={<ConnectWhatsAppAction />}
+          description={
+            owner
+              ? "Spend and delivery figures belong to a WhatsApp Business account. Connect a number and press Sync: Meta reports the last ninety days of template activity, and this screen stores it."
+              : "Spend and delivery figures belong to the workspace's WhatsApp numbers. The owner has not connected a number yet, so there is nothing to sync."
+          }
+          icon={Coins}
+          title={
+            owner ? "Connect a WhatsApp number" : "Waiting for the owner to connect"
+          }
+        />
+      </div>
     );
   }
 
@@ -198,6 +335,8 @@ export function AnalyticsView() {
 
   return (
     <div className="space-y-4">
+      {numberBar}
+
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <div
@@ -411,7 +550,7 @@ export function AnalyticsView() {
               </Button>
             }
             className="mt-3"
-            description="No stored snapshot has template activity for these dates and this category. Meta reports only days on which messages went out, and keeps ninety days at most."
+            description="No stored snapshot for this number's WhatsApp Business account has template activity for these dates and this category. Meta reports only days on which messages went out, and keeps ninety days at most."
             icon={Send}
             title="Nothing recorded for these dates"
           />
@@ -429,7 +568,8 @@ export function AnalyticsView() {
           <div>
             <h2 className="text-sm font-semibold text-foreground">Sync history</h2>
             <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-              Runs against Meta&apos;s template and pricing reads, newest first.
+              Runs against Meta&apos;s template and pricing reads for the
+              workspace&apos;s numbers, newest first.
             </p>
           </div>
           <span className="text-[11px] text-muted-foreground tabular-nums">
@@ -503,13 +643,14 @@ function PricingSection({ report }: { report: AnalyticsReport }) {
           <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
             Account reconciliation
             <span className="rounded-full border border-border bg-secondary px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-              Account-wide · ignores the category filter
+              Number-wide · ignores the category filter
             </span>
           </h2>
           <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-muted-foreground">
-            What Meta charged the account, from its pricing read. It counts free
-            replies and messages sent outside any template, so it is shown here
-            apart from the template figures — never added to them.
+            What Meta charged this number&apos;s business account, from its
+            pricing read. It counts free replies and messages sent outside any
+            template, so it is shown here apart from the template figures —
+            never added to them.
           </p>
         </div>
 

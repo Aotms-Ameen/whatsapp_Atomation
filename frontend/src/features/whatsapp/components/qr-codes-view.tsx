@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   Check,
+  ChevronDown,
   Copy,
   ExternalLink,
   Loader2,
@@ -19,6 +20,10 @@ import { useAccess } from "@/components/workspace/access-provider";
 import { ConnectWhatsAppAction } from "@/components/workspace/connect-whatsapp";
 import { EmptyState } from "@/components/workspace/empty-state";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -30,6 +35,15 @@ import {
   type QrCodeList,
   type QrFormat,
 } from "./api";
+import {
+  findNumber,
+  accountFromSearch,
+  numberDetail,
+  numberTitle,
+  resolveAccountId,
+  usableNumbers,
+  withAccountQuery,
+} from "./number-scope";
 
 /** Meta's ceiling on the message a scan prefills. The API enforces it too. */
 const MAX_MESSAGE = 140;
@@ -40,7 +54,8 @@ const FORMATS: { value: QrFormat; label: string }[] = [
 ];
 
 /**
- * The number's QR codes and short links, as Meta holds them.
+ * One number's QR codes and short links, as Meta holds them. The workspace may
+ * hold several numbers, so a picker scopes the screen to one of them.
  *
  * Every operation here is a Graph call, so the list is not cached anywhere: a
  * code deleted in WhatsApp Manager disappears from this screen on the next
@@ -51,26 +66,43 @@ export function QrCodesView() {
   const { role } = useAccess();
   const owner = role === "OWNER";
 
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[] | null>(null);
+  const [accountId, setAccountId] = React.useState<string | null>(null);
   const [list, setList] = React.useState<QrCodeList | null>(null);
-  const [loading, setLoading] = React.useState(true);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
 
+  const numbersReady = numbers !== null;
+  const availableNumbers = numbers ?? [];
+  const selectedNumber = findNumber(availableNumbers, accountId);
+  const soleNumber = availableNumbers.length === 1 ? availableNumbers[0] : null;
+
+  // Which number's codes are listed. The URL may name one on the first paint;
+  // otherwise the workspace default opens, matching the API's own fallback.
   React.useEffect(() => {
     let active = true;
 
-    fetchQrCodes()
-      .then((next) => {
+    fetchWorkspaceNumbers()
+      .then((payload) => {
         if (!active) return;
-        setList(next);
-        setLoadError(null);
+
+        const usable = usableNumbers(payload.accounts);
+
+        setNumbers(usable);
+        setAccountId((current) =>
+          resolveAccountId(
+            usable,
+            current ?? accountFromSearch(window.location.search),
+            payload.defaultAccountId,
+          ),
+        );
       })
-      .catch((caught: unknown) => {
+      .catch(() => {
         if (!active) return;
-        setLoadError(readError(caught));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+
+        // The list can still open on the server's default number; the picker
+        // just has nothing else to offer until the next load succeeds.
+        setNumbers([]);
       });
 
     return () => {
@@ -78,51 +110,147 @@ export function QrCodesView() {
     };
   }, [attempt]);
 
+  // QR codes are Meta's and belong to one number, so the list is re-read
+  // whenever the selected number changes. Waiting for the numbers to resolve
+  // avoids a first fetch that would be immediately replaced.
+  React.useEffect(() => {
+    if (!numbersReady) return;
+
+    let active = true;
+
+    fetchQrCodes(accountId ?? undefined)
+      .then((next) => {
+        if (!active) return;
+        setList(next);
+        setLoadError(null);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setList(null);
+        setLoadError(readError(caught));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt, accountId, numbersReady]);
+
   function reload() {
-    setLoading(true);
     setLoadError(null);
     setAttempt((count) => count + 1);
   }
 
-  if (loading && !list) {
-    return (
-      <div className="grid h-64 place-items-center rounded-xl border border-border bg-card">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-      </div>
+  function chooseAccount(nextId: string): void {
+    if (!nextId || nextId === accountId) return;
+
+    // Drop the old number's list at once: keeping it under the new selection
+    // would let an edit or delete ride the wrong number's token.
+    setList(null);
+    setLoadError(null);
+    setAccountId(nextId);
+
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${withAccountQuery(window.location.search, nextId)}${window.location.hash}`,
     );
   }
 
-  if (loadError && !list) {
-    return (
-      <div className="rounded-xl border border-border bg-card p-6">
-        <h2 className="text-sm font-semibold text-foreground">
-          The QR codes could not be read
-        </h2>
-        <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
-          {loadError}
+  const numberBar =
+    availableNumbers.length > 0 ? (
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            QR codes for this number
+          </p>
+
+          {availableNumbers.length > 1 ? (
+            <div className="relative mt-1 max-w-sm">
+              <select
+                aria-label="QR codes for number"
+                className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background pr-8 pl-3 text-[13px] font-medium text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]"
+                value={accountId ?? ""}
+                onChange={(event) => chooseAccount(event.target.value)}
+              >
+                {availableNumbers.map((number) => (
+                  <option key={number.id} value={number.id}>
+                    {numberTitle(number)}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
+          ) : soleNumber ? (
+            <p className="mt-1 truncate text-[13.5px] font-medium text-foreground">
+              {numberTitle(soleNumber)}
+            </p>
+          ) : null}
+
+          {selectedNumber ? (
+            <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
+              {numberDetail(selectedNumber)}
+            </p>
+          ) : null}
+        </div>
+
+        <p className="max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+          QR codes and short links belong to one number. Each connected number
+          keeps its own codes.
         </p>
-        <Button className="mt-4" onClick={reload} type="button" variant="outline">
-          <RefreshCw />
-          Try again
-        </Button>
+      </div>
+    ) : null;
+
+  if (!list && loadError) {
+    return (
+      <div className="space-y-4">
+        {numberBar}
+        <div className="rounded-xl border border-border bg-card p-6">
+          <h2 className="text-sm font-semibold text-foreground">
+            The QR codes could not be read
+          </h2>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+            {loadError}
+          </p>
+          <Button className="mt-4" onClick={reload} type="button" variant="outline">
+            <RefreshCw />
+            Try again
+          </Button>
+        </div>
       </div>
     );
   }
 
-  if (!list || !list.connected) {
+  if (!list) {
     return (
-      <EmptyState
-        action={<ConnectWhatsAppAction />}
-        description={
-          owner
-            ? "QR codes and short links belong to a WhatsApp number, so there is nothing to create until one is connected."
-            : "QR codes and short links belong to the workspace's WhatsApp number. The owner has not connected it yet, so there is nothing to create."
-        }
-        icon={QrCodeIcon}
-        title={
-          owner ? "Connect a WhatsApp number" : "Waiting for the owner to connect"
-        }
-      />
+      <div className="space-y-4">
+        {numberBar}
+        <div className="grid h-64 place-items-center rounded-xl border border-border bg-card">
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!list.connected) {
+    return (
+      <div className="space-y-4">
+        {numberBar}
+        <EmptyState
+          action={<ConnectWhatsAppAction />}
+          description={
+            owner
+              ? "QR codes and short links belong to a WhatsApp number, so there is nothing to create until one is connected."
+              : "QR codes and short links belong to the workspace's WhatsApp numbers. The owner has not connected one yet, so there is nothing to create."
+          }
+          icon={QrCodeIcon}
+          title={
+            owner ? "Connect a WhatsApp number" : "Waiting for the owner to connect"
+          }
+        />
+      </div>
     );
   }
 
@@ -130,7 +258,10 @@ export function QrCodesView() {
 
   return (
     <div className="space-y-6">
+      {numberBar}
+
       <CreateCard
+        accountId={accountId}
         atLimit={atLimit}
         onCreated={(created) => {
           setList((current) =>
@@ -172,6 +303,7 @@ export function QrCodesView() {
           <ul className="mt-3 space-y-3">
             {list.codes.map((facts) => (
               <QrCard
+                accountId={accountId}
                 key={facts.code}
                 facts={facts}
                 onDeleted={(code) =>
@@ -218,9 +350,11 @@ export function QrCodesView() {
 
 /** Creating is one POST; the reply already carries the code and its image. */
 function CreateCard({
+  accountId,
   atLimit,
   onCreated,
 }: {
+  accountId: string | null;
   atLimit: boolean;
   onCreated: (created: QrCode) => void;
 }) {
@@ -241,10 +375,13 @@ function CreateCard({
     setError(null);
 
     try {
-      const { code } = await createQrCode({
-        prefilledMessage: trimmed,
-        format,
-      });
+      const { code } = await createQrCode(
+        {
+          prefilledMessage: trimmed,
+          format,
+        },
+        accountId ?? undefined,
+      );
 
       onCreated(code);
       setMessage("");
@@ -269,8 +406,8 @@ function CreateCard({
         Create a QR code
       </h2>
       <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-        Scanning the code opens a chat with your number and puts this message in
-        the customer&apos;s box, ready to send.
+        Scanning the code opens a chat with the selected number and puts this
+        message in the customer&apos;s box, ready to send.
       </p>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_13rem]">
@@ -345,10 +482,12 @@ function CreateCard({
 
 /** One code: the image, the message it carries, and the link it resolves to. */
 function QrCard({
+  accountId,
   facts,
   onUpdated,
   onDeleted,
 }: {
+  accountId: string | null;
   facts: QrCode;
   onUpdated: (next: QrCode) => void;
   onDeleted: (code: string) => void;
@@ -370,7 +509,11 @@ function QrCard({
     setError(null);
 
     try {
-      const { code } = await updateQrCode(facts.code, message);
+      const { code } = await updateQrCode(
+        facts.code,
+        message,
+        accountId ?? undefined,
+      );
 
       // Meta's update reply has no image, and the image cannot have changed:
       // the code is the same. Keeping the one on screen avoids a blank card.
@@ -393,7 +536,7 @@ function QrCard({
     setError(null);
 
     try {
-      await deleteQrCode(facts.code);
+      await deleteQrCode(facts.code, accountId ?? undefined);
       onDeleted(facts.code);
       toast.push({
         tone: "success",

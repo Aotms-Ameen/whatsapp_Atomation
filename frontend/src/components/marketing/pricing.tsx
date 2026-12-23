@@ -57,7 +57,7 @@ export function Pricing() {
           <h2 className="heading-2 mt-4">One platform fee. Three plans.</h2>
           <p className="body-2 mt-6 text-muted-foreground">
             The platform fee is the same in all three: the workspace, the inbox,
-            your contacts, your team and the WhatsApp connection. Starter,
+            your contacts, your team and your WhatsApp connections. Starter,
             Growth and Business differ by the modules they unlock.
             WhatsApp&apos;s own message charges are billed by Meta to your
             account, and never marked up here.
@@ -258,8 +258,10 @@ export function Pricing() {
             again.
           </p>
           <p className="caption-2 mt-2 text-center text-muted-foreground">
-            Each plan covers one WhatsApp number. A second number runs in its
-            own workspace, on its own plan.
+            Plans do not limit you to one WhatsApp number: a workspace can
+            connect several numbers, each with its own inbox. Connections are
+            capped per workspace for safety; talk to us if you need a higher
+            allowance.
           </p>
         </div>
       </div>

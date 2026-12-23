@@ -117,18 +117,40 @@ function validate(values: Values): Errors {
   return errors;
 }
 
+/** Seeds the known ids on a reconnect so the owner only pastes fresh secrets. */
+function initialValuesFrom(seed?: Partial<ConnectInput>): Values {
+  return {
+    accessToken: seed?.accessToken ?? INITIAL.accessToken,
+    phoneNumberId: seed?.phoneNumberId ?? INITIAL.phoneNumberId,
+    appId: seed?.appId ?? INITIAL.appId,
+    appSecret: seed?.appSecret ?? INITIAL.appSecret,
+    graphVersion: seed?.graphVersion ?? INITIAL.graphVersion,
+    businessAccountId: seed?.businessAccountId ?? INITIAL.businessAccountId,
+  };
+}
+
 export function ConnectForm({
   existing,
+  reconnect = false,
+  initialValues,
   onVerdict,
   onConnected,
+  onCancel,
 }: {
   /** An account is already stored, so these values replace it. */
   existing: boolean;
+  /** Reconnecting the same number: an in-place refresh, not a new row. */
+  reconnect?: boolean;
+  /** Pre-filled ids for a reconnect; secrets are always typed fresh. */
+  initialValues?: Partial<ConnectInput>;
   onVerdict: (verdict: Verdict) => void;
   onConnected: (account: WhatsAppAccount) => void;
+  onCancel?: () => void;
 }) {
   const toast = useToast();
-  const [values, setValues] = React.useState<Values>(INITIAL);
+  const [values, setValues] = React.useState<Values>(() =>
+    initialValuesFrom(initialValues),
+  );
   const [errors, setErrors] = React.useState<Errors>({});
   const [pending, setPending] = React.useState(false);
 
@@ -180,7 +202,11 @@ export function ConnectForm({
 
       toast.push({
         tone: result.ok ? "success" : "error",
-        title: result.ok ? "Credentials verified" : "Meta did not accept these details",
+        title: result.ok
+          ? reconnect
+            ? "Number reconnected"
+            : "Credentials verified"
+          : "Meta did not accept these details",
         description: result.summary,
         checks: result.checks.map((check) => ({
           label: check.label,
@@ -216,11 +242,16 @@ export function ConnectForm({
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
             <KeyRound className="size-4 text-brand" aria-hidden="true" />
-            {existing ? "Replace the credentials" : "Connection details"}
+            {reconnect
+              ? "Reconnect this number"
+              : existing
+                ? "Replace the credentials"
+                : "Connection details"}
           </h2>
           <p className="mt-1 text-[13.5px] leading-relaxed text-muted-foreground">
-            Each value is checked against Meta before anything is stored. A
-            rejected value never reaches the database.
+            {reconnect
+              ? "Paste a fresh token and app secret for this same number. Its inbox and history stay as they are; nothing is stored until Meta accepts each value."
+              : "Each value is checked against Meta before anything is stored. A rejected value never reaches the database."}
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-[12.5px] font-medium text-muted-foreground">
@@ -287,7 +318,11 @@ export function ConnectForm({
           ) : (
             <>
               <PlugZap aria-hidden="true" />
-              {existing ? "Verify and replace" : "Confirm and verify"}
+              {reconnect
+                ? "Verify and reconnect"
+                : existing
+                  ? "Verify and replace"
+                  : "Confirm and verify"}
             </>
           )}
         </Button>
@@ -295,7 +330,7 @@ export function ConnectForm({
           className="w-full sm:w-auto"
           disabled={pending}
           onClick={() => {
-            setValues(INITIAL);
+            setValues(initialValuesFrom(initialValues));
             setErrors({});
           }}
           type="button"
@@ -304,6 +339,17 @@ export function ConnectForm({
           <RotateCcw aria-hidden="true" />
           Clear
         </Button>
+        {onCancel ? (
+          <Button
+            className="w-full sm:w-auto"
+            disabled={pending}
+            onClick={onCancel}
+            type="button"
+            variant="ghost"
+          >
+            Cancel
+          </Button>
+        ) : null}
       </div>
     </form>
   );

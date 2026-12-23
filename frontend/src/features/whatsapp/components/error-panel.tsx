@@ -6,7 +6,12 @@ import { CircleX, LoaderCircle, RotateCcw, Unplug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 
-import { ApiError, disconnectWhatsApp, type WhatsAppAccount } from "./api";
+import {
+  ApiError,
+  disconnectAccount,
+  disconnectWhatsApp,
+  type WhatsAppAccount,
+} from "./api";
 import { when } from "./when";
 
 /**
@@ -17,6 +22,7 @@ import { when } from "./when";
  */
 export function ErrorPanel({
   account,
+  accountId,
   checking,
   onRecheck,
   onEditCredentials,
@@ -24,6 +30,8 @@ export function ErrorPanel({
   onDisconnected,
 }: {
   account: WhatsAppAccount;
+  /** When set, disconnect targets this number instead of the default row. */
+  accountId?: string;
   checking: boolean;
   onRecheck: () => void;
   onEditCredentials: () => void;
@@ -40,7 +48,7 @@ export function ErrorPanel({
     setPending(true);
 
     try {
-      await disconnectWhatsApp();
+      await (accountId ? disconnectAccount(accountId) : disconnectWhatsApp());
       onDisconnected();
       toast.push({
         tone: "info",

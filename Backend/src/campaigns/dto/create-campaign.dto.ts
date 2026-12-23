@@ -11,6 +11,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  MaxLength,
   ValidateNested,
 } from "class-validator";
 
@@ -29,6 +30,17 @@ export class CreateCampaignDto {
   /** The `MessageTemplate` row, not Meta's id: the row carries the components. */
   @IsUUID(undefined, { message: "Choose an approved template." })
   templateId!: string;
+
+  /**
+   * Which number sends this campaign. Absent leaves it unpinned so the engine
+   * picks the workspace default on the first send, as it always has; the
+   * template is still checked against that default number's WABA.
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString({ message: "Choose a WhatsApp number to send from." })
+  @MaxLength(64)
+  whatsappAccountId?: string;
 
   /** Any-of tags. Empty means every contact in the workspace. */
   @IsOptional()

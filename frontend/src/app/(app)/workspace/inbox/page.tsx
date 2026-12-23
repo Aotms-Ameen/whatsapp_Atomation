@@ -10,6 +10,7 @@ const nav = getNavItem("/workspace/inbox");
 export const metadata: Metadata = { title: nav.title };
 
 type Search = {
+  accountId?: string | string[];
   conversation?: string | string[];
   contactId?: string | string[];
 };
@@ -25,8 +26,9 @@ type Search = {
  * window rather than a widget on it.
  *
  * `?conversation=` is how the agents screen links a run to the thread it
- * answered, and `?contactId=` is how the address book opens (or starts) a
- * customer's chat. `searchParams` is a promise, so reading it needs a Suspense
+ * answered, `?contactId=` is how the address book opens (or starts) a
+ * customer's chat, and `?accountId=` names the WhatsApp number whose inbox
+ * should open first. `searchParams` is a promise, so reading it needs a Suspense
  * boundary above — the same shape `/verify-email` uses to prefill an address
  * without losing its static shell.
  */
@@ -49,7 +51,10 @@ async function LinkedThread({
 }: {
   searchParams: Promise<Search>;
 }) {
-  const { conversation, contactId } = await searchParams;
+  const { accountId, conversation, contactId } = await searchParams;
+  const initialAccountId = Array.isArray(accountId)
+    ? accountId[0]
+    : accountId;
   const initialConversationId = Array.isArray(conversation)
     ? conversation[0]
     : conversation;
@@ -63,6 +68,7 @@ async function LinkedThread({
 
   return (
     <InboxView
+      initialAccountId={initialAccountId}
       initialContactId={initialContactId}
       initialConversationId={initialConversationId}
       viewerId={user?.id ?? null}

@@ -59,7 +59,7 @@ export class AnalyticsScheduler implements OnApplicationBootstrap, OnModuleDestr
       const result = await this.sync.syncAll(SyncTrigger.SCHEDULED);
 
       this.logger.log(
-        `Daily analytics sync finished: ${result.ok}/${result.workspaces} ok, ${result.failed} failed.`,
+        `Daily analytics sync finished: ${result.ok}/${result.accounts} ok, ${result.failed} failed.`,
       );
     } catch (error) {
       // The timer must survive a bad night; the per-run rows already carry the

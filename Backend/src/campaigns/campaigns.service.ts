@@ -29,6 +29,7 @@ import {
 import {
   campaignView,
   iso,
+  type CampaignSender,
   type CampaignView,
   type RecipientView,
 } from "./campaigns.view";
@@ -48,6 +49,29 @@ function audienceWhere(workspaceId: string, tags: string[]) {
 
 /** A page of recipients, cursor on the row id. */
 const RECIPIENT_PAGE = 50;
+
+/** The sender facts a campaign row carries into the list and detail views. */
+const SENDER_SELECT = {
+  id: true,
+  label: true,
+  displayPhoneNumber: true,
+  verifiedName: true,
+  status: true,
+} satisfies Prisma.WhatsAppAccountSelect;
+
+/** A named sender also needs its WABA: that decides which templates fit. */
+const SENDER_ACCOUNT_SELECT = {
+  ...SENDER_SELECT,
+  businessAccountId: true,
+} satisfies Prisma.WhatsAppAccountSelect;
+
+type SenderFacts = Prisma.WhatsAppAccountGetPayload<{
+  select: typeof SENDER_SELECT;
+}>;
+
+type SenderAccount = Prisma.WhatsAppAccountGetPayload<{
+  select: typeof SENDER_ACCOUNT_SELECT;
+}>;
 
 @Injectable()
 export class CampaignsService {
@@ -75,6 +99,9 @@ export class CampaignsService {
           name: true,
           language: true,
           category: true,
+          // The form filters the picker to the sender's WABA on screen; the
+          // server re-checks the same rule when the campaign is saved.
+          businessAccountId: true,
           components: true,
         },
       }),
@@ -97,6 +124,7 @@ export class CampaignsService {
         name: row.name,
         language: row.language,
         category: row.category,
+        businessAccountId: row.businessAccountId,
         shape: shapeOf(row.components),
       })),
       tags: tags.map((row) => row.tag).filter(Boolean),
@@ -159,8 +187,12 @@ export class CampaignsService {
       byCampaign.set(bucket.campaignId, target);
     }
 
+    const senderOf = await this.senderLookup(workspaceId, rows);
+
     return {
-      campaigns: rows.map((row) => campaignView(row, byCampaign.get(row.id))),
+      campaigns: rows.map((row) =>
+        campaignView(row, byCampaign.get(row.id), senderOf(row)),
+      ),
     };
   }
 
@@ -168,7 +200,7 @@ export class CampaignsService {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
     const row = await this.mustCampaign(workspaceId, id);
 
-    const [buckets, page] = await Promise.all([
+    const [buckets, page, senderOf] = await Promise.all([
       this.prisma.message.groupBy({
         by: ["status"],
         where: { campaignId: id },
@@ -205,6 +237,7 @@ export class CampaignsService {
           },
         },
       }),
+      this.senderLookup(workspaceId, [row]),
     ]);
 
     const insights = Object.fromEntries(
@@ -214,7 +247,7 @@ export class CampaignsService {
     const items = page.slice(0, RECIPIENT_PAGE).map(recipientView);
 
     return {
-      campaign: campaignView(row, insights),
+      campaign: campaignView(row, insights, senderOf(row)),
       recipients: {
         items,
         nextCursor:
@@ -241,6 +274,7 @@ export class CampaignsService {
         language: true,
         category: true,
         status: true,
+        businessAccountId: true,
         parameterFormat: true,
         components: true,
       },
@@ -254,6 +288,23 @@ export class CampaignsService {
         message: `“${template.name}” is not approved by Meta yet, so it cannot be sent.`,
       });
     }
+
+    // A named number must belong to this workspace and still be connected; an
+    // absent one resolves to the default the engine would pin anyway, so the
+    // stored row stays unpinned for its first send.
+    const sender =
+      typeof dto.whatsappAccountId === "string"
+        ? await this.senderAccount(workspaceId, dto.whatsappAccountId)
+        : await this.defaultSenderAccount(workspaceId);
+
+    if (!sender) {
+      throw new ConflictException({
+        code: "NO_CHANNEL",
+        message: "Connect a WhatsApp number before creating a campaign.",
+      });
+    }
+
+    await this.assertTemplateWaba(workspaceId, template, sender);
 
     const shape = shapeOf(template.components);
     const bindings = bindingsOf(dto.variables);
@@ -336,6 +387,9 @@ export class CampaignsService {
         buttonUrls: buttonUrls as Prisma.InputJsonValue,
         optInConfirmed: dto.optInConfirmed ?? false,
         createdByUserId: userId,
+        ...(typeof dto.whatsappAccountId === "string"
+          ? { whatsappAccountId: sender.id }
+          : {}),
         ...(scheduledAt
           ? { scheduledAt, status: "SCHEDULED" as const }
           : {}),
@@ -344,7 +398,7 @@ export class CampaignsService {
     });
 
     if (audienceSource !== AudienceSource.LIST) {
-      return { campaign: campaignView(row) };
+      return { campaign: campaignView(row, {}, senderFacts(sender)) };
     }
 
     // The list is part of the same act: a campaign created without the numbers
@@ -366,7 +420,10 @@ export class CampaignsService {
 
       const saved = await this.mustCampaign(workspaceId, row.id);
 
-      return { campaign: campaignView(saved), recipients };
+      return {
+        campaign: campaignView(saved, {}, senderFacts(sender)),
+        recipients,
+      };
     } catch (error) {
       await this.prisma.campaign
         .delete({ where: { id: row.id } })
@@ -385,8 +442,18 @@ export class CampaignsService {
 
     const data: Prisma.CampaignUpdateInput = {};
     const shape = shapeOf(current.template.components);
+    let movedSender: SenderAccount | null = null;
 
     if (dto.name !== undefined) data.name = dto.name;
+
+    // Only a string moves the sender; absent or null leaves the pin as it was.
+    // The template is fixed on an existing campaign, so the new number must be
+    // on the same WABA as that template.
+    if (typeof dto.whatsappAccountId === "string") {
+      movedSender = await this.senderAccount(workspaceId, dto.whatsappAccountId);
+      await this.assertTemplateWaba(workspaceId, current.template, movedSender);
+      data.whatsappAccountId = movedSender.id;
+    }
 
     if (dto.audienceSource !== undefined && dto.audienceSource !== current.audienceSource) {
       if (dto.audienceSource === AudienceSource.SEGMENT) {
@@ -475,7 +542,13 @@ export class CampaignsService {
       select: CAMPAIGN_SELECT,
     });
 
-    return { campaign: campaignView(row) };
+    if (movedSender) {
+      return { campaign: campaignView(row, {}, senderFacts(movedSender)) };
+    }
+
+    const senderOf = await this.senderLookup(workspaceId, [row]);
+
+    return { campaign: campaignView(row, {}, senderOf(row)) };
   }
 
   async remove(claims: AuthClaims, id: string): Promise<{ deleted: true }> {
@@ -510,8 +583,9 @@ export class CampaignsService {
 
     const recipients = await this.ingest(workspaceId, id, dto.recipients);
     const saved = await this.mustCampaign(workspaceId, id);
+    const senderOf = await this.senderLookup(workspaceId, [saved]);
 
-    return { campaign: campaignView(saved), recipients };
+    return { campaign: campaignView(saved, {}, senderOf(saved)), recipients };
   }
 
   /** A number added by mistake is removed as easily, until the send starts. */
@@ -536,8 +610,12 @@ export class CampaignsService {
 
     const total = await this.syncTotal(id);
     const saved = await this.mustCampaign(workspaceId, id);
+    const senderOf = await this.senderLookup(workspaceId, [saved]);
 
-    return { campaign: campaignView(saved), recipients: { total } };
+    return {
+      campaign: campaignView(saved, {}, senderOf(saved)),
+      recipients: { total },
+    };
   }
 
   /**
@@ -850,6 +928,134 @@ export class CampaignsService {
   }
 
   // -------------------------------------------------------------------------
+  // Sender number
+  // -------------------------------------------------------------------------
+
+  /**
+   * One named number that a campaign will send from. Mirrors the template and
+   * inbox filters: a malformed id answers 400, a missing or other-tenant row
+   * 404, and a disconnected number 400 because it cannot send.
+   */
+  private async senderAccount(
+    workspaceId: string,
+    accountId: string,
+  ): Promise<SenderAccount> {
+    if (!isUuid(accountId)) {
+      throw new BadRequestException("Unknown number filter.");
+    }
+
+    const row = await this.prisma.whatsAppAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select: SENDER_ACCOUNT_SELECT,
+    });
+
+    if (!row) {
+      throw new NotFoundException({
+        code: "NUMBER_MISSING",
+        message: "That WhatsApp number does not exist.",
+      });
+    }
+
+    if (row.status === "DISCONNECTED") {
+      throw new BadRequestException({
+        code: "NUMBER_DISCONNECTED",
+        message:
+          "That WhatsApp number is disconnected. Reconnect it before sending a campaign from it.",
+      });
+    }
+
+    return row;
+  }
+
+  /** The number the engine will pin on the first send of an unpinned draft. */
+  private defaultSenderAccount(workspaceId: string): Promise<SenderAccount | null> {
+    return defaultAccount(this.prisma, workspaceId, SENDER_ACCOUNT_SELECT);
+  }
+
+  /**
+   * A template lives in one WhatsApp Business account, so a campaign may only
+   * send it from a number on that WABA. A legacy template with no WABA recorded
+   * belongs to the workspace default number's WABA, as the template list does.
+   */
+  private async assertTemplateWaba(
+    workspaceId: string,
+    template: { name: string; businessAccountId: string | null },
+    sender: { businessAccountId: string },
+  ): Promise<void> {
+    const senderWaba = sender.businessAccountId.trim();
+    const templateWaba = template.businessAccountId?.trim() || null;
+
+    if (templateWaba !== null) {
+      if (templateWaba === senderWaba) return;
+    } else {
+      const fallback = await defaultAccount(this.prisma, workspaceId, {
+        businessAccountId: true,
+      });
+
+      if ((fallback?.businessAccountId ?? "").trim() === senderWaba) return;
+    }
+
+    throw new ConflictException({
+      code: "TEMPLATE_WRONG_WABA",
+      message: `“${template.name}” belongs to a different WhatsApp Business account than the number this campaign sends from.`,
+    });
+  }
+
+  /**
+   * Resolves the sending number for a page of campaigns in two queries at
+   * most: one for the pinned ids, one for the default that answers unpinned
+   * drafts. A pinned id whose row no longer exists keeps the id with null
+   * facts so the screen can say the number is gone rather than pretending it
+   * is the default.
+   */
+  private async senderLookup(
+    workspaceId: string,
+    rows: readonly { whatsappAccountId: string | null }[],
+  ): Promise<
+    (row: { whatsappAccountId: string | null }) => CampaignSender | null
+  > {
+    const pinned = [
+      ...new Set(
+        rows
+          .map((row) => row.whatsappAccountId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const needsDefault = rows.some((row) => row.whatsappAccountId === null);
+
+    const [accounts, fallback] = await Promise.all([
+      pinned.length === 0
+        ? Promise.resolve<SenderFacts[]>([])
+        : this.prisma.whatsAppAccount.findMany({
+            where: { workspaceId, id: { in: pinned } },
+            select: SENDER_SELECT,
+          }),
+      needsDefault
+        ? defaultAccount(this.prisma, workspaceId, SENDER_SELECT)
+        : Promise.resolve(null),
+    ]);
+
+    const byId = new Map(
+      accounts.map((account) => [account.id, senderFacts(account)]),
+    );
+    const defaultSender = fallback ? senderFacts(fallback) : null;
+
+    return (row) => {
+      if (row.whatsappAccountId === null) return defaultSender;
+
+      return (
+        byId.get(row.whatsappAccountId) ?? {
+          id: row.whatsappAccountId,
+          label: null,
+          displayPhoneNumber: null,
+          verifiedName: null,
+          status: null,
+        }
+      );
+    };
+  }
+
+  // -------------------------------------------------------------------------
   // Guards
   // -------------------------------------------------------------------------
 
@@ -915,6 +1121,22 @@ export class CampaignsService {
 
     return total;
   }
+}
+
+function senderFacts(account: SenderFacts): CampaignSender {
+  return {
+    id: account.id,
+    label: account.label,
+    displayPhoneNumber: account.displayPhoneNumber,
+    verifiedName: account.verifiedName,
+    status: account.status,
+  };
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }
 
 function recipientView(row: {

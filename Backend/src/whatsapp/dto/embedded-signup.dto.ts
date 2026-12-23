@@ -5,6 +5,7 @@ import {
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from "class-validator";
 
 /**
@@ -21,18 +22,34 @@ const trimmed = ({ value }: { value: unknown }) =>
  * handles a credential at all.
  */
 export class EmbeddedSignupDto {
-  /** Single-use, expires in minutes. */
+  /**
+   * Single-use, expires in minutes. Absent only on a continuation request that
+   * carries `selectionToken` instead — Meta has already spent the code there.
+   */
+  @ValidateIf((input: EmbeddedSignupDto) => !input.selectionToken)
   @Transform(trimmed)
   @IsString()
   @MinLength(10, { message: "The signup code looks truncated. Try the button again." })
   @MaxLength(2048, { message: "The signup code is too long to be a Meta code." })
-  code!: string;
+  code?: string;
 
   /** WhatsApp Business Account id chosen inside the dialog. */
+  @ValidateIf((input: EmbeddedSignupDto) => !input.selectionToken)
   @Transform(trimmed)
   @IsString()
   @Matches(/^\d{5,25}$/, { message: "Business account ID is numeric, e.g. 1022..." })
-  wabaId!: string;
+  wabaId?: string;
+
+  /**
+   * Continuation token returned with `NUMBER_CHOICE_REQUIRED` when the WABA
+   * holds several numbers and the dialog named none. It carries the already
+   * exchanged token in sealed form so the spent signup code is never reused.
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(8192, { message: "The number selection token is too long." })
+  selectionToken?: string;
 
   /**
    * The number's id, not the number itself.

@@ -1,6 +1,8 @@
 /** What the templates screen renders, one row per Meta template. */
 export interface TemplateFacts {
   id: string;
+  /** The WABA that owns this template at Meta; null only on unadopted legacy rows. */
+  businessAccountId: string | null;
   metaId: string | null;
   name: string;
   language: string;
@@ -32,6 +34,8 @@ export interface TemplateFacts {
  */
 export interface TemplateListPayload {
   connected: boolean;
+  /** The WABA this list is scoped to, when a number was resolved. */
+  businessAccountId: string | null;
   templates: TemplateFacts[];
   syncedAt: string | null;
   stale: boolean;

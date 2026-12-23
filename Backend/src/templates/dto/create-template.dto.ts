@@ -5,6 +5,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateNested,
 } from "class-validator";
 
@@ -131,4 +132,14 @@ export class CreateTemplateDto {
   @IsOptional()
   @IsObject()
   examples?: Record<string, string>;
+
+  /**
+   * Which number's WABA this template is submitted into. Omitted means the
+   * workspace's default number, so an older client keeps its behaviour.
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString()
+  @MaxLength(64)
+  accountId?: string;
 }

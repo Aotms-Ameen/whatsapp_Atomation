@@ -1,8 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { Check, ChevronDown, ListFilter, Loader2, Search, X } from "lucide-react";
+import Link from "next/link";
+import {
+  Check,
+  ChevronDown,
+  ListFilter,
+  Loader2,
+  Plus,
+  Search,
+  Smartphone,
+  X,
+} from "lucide-react";
 
+import { StatusDot } from "@/components/ui/status-dot";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,8 +33,10 @@ import {
   type ConversationFilters,
   type ConversationStatus,
   type InboxDirectoryContact,
+  type InboxNumber,
 } from "../api";
 import { dayKey, dayLabel, displayPhone, initials, relativeTime } from "../format";
+import { numberSubtitle, numberTitle } from "../numbers";
 
 const STATUSES: { value: ConversationStatus | ""; label: string }[] = [
   { value: "", label: "All statuses" },
@@ -101,11 +114,17 @@ export function ConversationList({
   contacts,
   contactsLoading,
   startingContactId,
+  numbers,
+  numbersLoading,
+  selectedAccountId,
+  owner,
+  unread,
   onSearchChange,
   onPickContact,
   onFiltersChange,
   onLoadMore,
   onSelect,
+  onSelectAccount,
 }: {
   conversations: Conversation[];
   selectedId: string | null;
@@ -122,6 +141,13 @@ export function ConversationList({
   contactsLoading: boolean;
   /** A contact whose chat is being opened or started right now. */
   startingContactId: string | null;
+  /** Live numbers the switcher offers, default first. */
+  numbers: InboxNumber[];
+  /** The numbers lookup is in flight; the switcher stays neutral. */
+  numbersLoading: boolean;
+  selectedAccountId: string | null;
+  /** Owners get the "Add number" entry that opens the WhatsApp screen. */
+  owner: boolean;
   unread: number;
   onSearchChange: (value: string) => void;
   /** The agent picked a contact to open or start a chat with. */
@@ -129,6 +155,8 @@ export function ConversationList({
   onFiltersChange: (next: ConversationFilters) => void;
   onLoadMore: () => void;
   onSelect: (id: string) => void;
+  /** The agent chose another number's inbox. */
+  onSelectAccount: (accountId: string) => void;
 }) {
   const statusLabel =
     STATUSES.find((row) => row.value === (filters.status ?? ""))?.label ?? "All statuses";
@@ -223,6 +251,9 @@ export function ConversationList({
 
   const filtered = active.length > 0;
   const summary = filtered ? active.join(" · ") : "All chats";
+
+  const selectedNumber =
+    numbers.find((number) => number.id === selectedAccountId) ?? null;
 
   /**
    * The next page is asked for on the way down, not only at the very bottom:
@@ -371,7 +402,180 @@ export function ConversationList({
         </div>
       </div>
 
-      {/* The header and the search pill are one 100px block, the same height
+      {/* The number switcher. Pills on wider panes put every inbox one click
+          away; on a phone the same list hides behind a dropdown so the
+          header keeps its height. A loading list is a neutral placeholder
+          rather than a control that jumps once numbers arrive. */}
+      <div className="shrink-0 px-3 pb-2">
+        {numbersLoading ? (
+          <div
+            aria-busy="true"
+            className="flex h-8 items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50 px-3 text-[11.5px] font-medium text-slate-400"
+          >
+            <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+            Loading numbers…
+          </div>
+        ) : (
+          <>
+            <div className="hidden items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex">
+              {numbers.map((number) => {
+                const selected = number.id === selectedAccountId;
+                const badge = selected ? unread : number.unread;
+                const subtitle = numberSubtitle(number);
+
+                return (
+                  <button
+                    key={number.id}
+                    type="button"
+                    aria-pressed={selected}
+                    title={[
+                      numberTitle(number),
+                      subtitle,
+                      number.live ? "Receiving" : "Waiting for Meta",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    className={cn(
+                      "inline-flex h-7.5 max-w-48 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[11.5px] font-medium outline-none transition-all duration-200",
+                      "hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-[3px] focus-visible:ring-ring/25",
+                      selected
+                        ? "border-blue-200 bg-blue-50 text-[#3b69c7]"
+                        : "border-slate-200/80 bg-white text-slate-600",
+                    )}
+                    onClick={() => {
+                      if (!selected) onSelectAccount(number.id);
+                    }}
+                  >
+                    <StatusDot
+                      label={number.live ? "Receiving" : "Waiting for Meta"}
+                      tone={number.live ? "live" : "pending"}
+                    />
+                    <span className="truncate">{numberTitle(number)}</span>
+                    {badge > 0 ? (
+                      <span className="grid h-4.5 min-w-4.5 shrink-0 place-items-center rounded-full bg-[#fdba74] px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
+                        {badge > 99 ? "99+" : badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+
+              {owner ? (
+                <Link
+                  href="/workspace/whatsapp"
+                  className="inline-flex h-7.5 shrink-0 items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 text-[11.5px] font-medium text-slate-500 outline-none transition-colors hover:border-[#3b69c7]/50 hover:bg-blue-50/50 hover:text-[#3b69c7] focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                >
+                  <Plus aria-hidden="true" className="size-3.5" />
+                  Add number
+                </Link>
+              ) : null}
+            </div>
+
+            <div className="sm:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`WhatsApp number — ${
+                      selectedNumber ? numberTitle(selectedNumber) : "choose a number"
+                    }`}
+                    className="inline-flex h-8 w-full items-center gap-2 rounded-full border border-slate-200/80 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none transition-colors hover:border-slate-300 focus-visible:ring-[3px] focus-visible:ring-ring/25"
+                  >
+                    {selectedNumber ? (
+                      <StatusDot
+                        label={
+                          selectedNumber.live
+                            ? "Receiving"
+                            : "Waiting for Meta"
+                        }
+                        tone={selectedNumber.live ? "live" : "pending"}
+                      />
+                    ) : (
+                      <Smartphone
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 text-slate-400"
+                      />
+                    )}
+                    <span className="min-w-0 truncate">
+                      {selectedNumber
+                        ? numberTitle(selectedNumber)
+                        : "Choose a number"}
+                    </span>
+                    {selectedNumber && unread > 0 ? (
+                      <span className="grid h-4.5 min-w-4.5 shrink-0 place-items-center rounded-full bg-[#fdba74] px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
+                        {unread > 99 ? "99+" : unread}
+                      </span>
+                    ) : null}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="ml-auto size-3.5 shrink-0 opacity-60"
+                    />
+                  </button>
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent
+                  align="start"
+                  className="w-72"
+                  data-theme="inbox"
+                >
+                  <DropdownMenuLabel>WhatsApp numbers</DropdownMenuLabel>
+                  {numbers.map((number) => {
+                    const selected = number.id === selectedAccountId;
+                    const badge = selected ? unread : number.unread;
+                    const subtitle = numberSubtitle(number);
+
+                    return (
+                      <DropdownMenuItem
+                        key={number.id}
+                        onSelect={() => {
+                          if (!selected) onSelectAccount(number.id);
+                        }}
+                      >
+                        <StatusDot
+                          label={
+                            number.live ? "Receiving" : "Waiting for Meta"
+                          }
+                          tone={number.live ? "live" : "pending"}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[12.5px] font-medium text-foreground">
+                            {numberTitle(number)}
+                          </span>
+                          {subtitle ? (
+                            <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+                              {subtitle}
+                            </span>
+                          ) : null}
+                        </span>
+                        {badge > 0 ? (
+                          <span className="grid h-4.5 min-w-4.5 shrink-0 place-items-center rounded-full bg-[#fdba74] px-1.5 text-[10px] font-bold text-slate-950 tabular-nums">
+                            {badge > 99 ? "99+" : badge}
+                          </span>
+                        ) : null}
+                        {selected ? <Check className="size-3.5" /> : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+
+                  {owner ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem asChild>
+                        <Link href="/workspace/whatsapp">
+                          <Plus aria-hidden="true" className="size-3.5" />
+                          Add number
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* The header and the search pill are one block, the same height
           as the thread's header, so the hairline between the panes runs
           straight across instead of stepping down at the divider. */}
       <div className="shrink-0 px-3 pb-2">

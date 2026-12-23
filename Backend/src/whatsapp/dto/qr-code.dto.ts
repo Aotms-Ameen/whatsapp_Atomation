@@ -31,6 +31,12 @@ export class CreateQrCodeDto {
   @IsOptional()
   @IsIn(QR_FORMATS, { message: "Image format is SVG or PNG." })
   format?: QrFormat;
+
+  /** Which number's QR codes to act on; absent means the workspace default. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  accountId?: string;
 }
 
 export class UpdateQrCodeDto {
@@ -41,4 +47,10 @@ export class UpdateQrCodeDto {
     message: `Meta allows at most ${PREFILLED_MAX} characters in a prefilled message.`,
   })
   prefilledMessage!: string;
+
+  /** Which number's QR code to update; absent means the workspace default. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  accountId?: string;
 }

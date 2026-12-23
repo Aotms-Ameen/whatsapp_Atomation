@@ -341,8 +341,8 @@ export function DashboardBoard() {
         action={<ConnectWhatsAppAction />}
         description={
           owner
-            ? "This dashboard reads live from the WhatsApp Business account behind your number: messages sent and delivered, who wrote in, and what Meta billed. Connect a number to see your own traffic instead of an empty grid."
-            : "The workspace owner connects the WhatsApp number. Once it is in, this dashboard reads the traffic behind it — nobody has to add a number of their own."
+            ? "This dashboard reads live from the WhatsApp Business accounts connected to your workspace: messages sent and delivered, who wrote in, and what Meta billed. Connect a number to see your own traffic instead of an empty grid."
+            : "The workspace owner connects the WhatsApp numbers. Once one is in, this dashboard reads the traffic behind it — nobody has to add a number of their own."
         }
         icon={BarChart3}
         title={owner ? "Connect a WhatsApp number" : "Waiting for the owner to connect"}

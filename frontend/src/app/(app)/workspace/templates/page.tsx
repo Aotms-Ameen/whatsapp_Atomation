@@ -18,7 +18,7 @@ export default function TemplatesPage() {
     <div className="space-y-6">
       <PageHeader
         actions={<NewTemplateAction />}
-        description="Meta reviews every template before it can be sent. This list is your Business account's own — templates made in WhatsApp Manager appear here too, with their review status."
+        description="Meta reviews every template before it can be sent. Templates belong to a WhatsApp Business account (WABA), so this list follows the number you pick — templates made in WhatsApp Manager appear here too, with their review status."
         eyebrow={nav.group}
         title={nav.title}
       />

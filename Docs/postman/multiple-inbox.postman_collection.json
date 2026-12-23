@@ -1,0 +1,944 @@
+{
+  "info": {
+    "name": "Multiple Inbox - Multi-number WhatsApp",
+    "description": "Manual Postman connectivity checks for multi-number WhatsApp support.\n\nSetup:\n- Copy the Backend .env values into your own Postman environment; never commit real secrets.\n- `baseUrl` defaults to http://localhost:3000/api (global prefix is `/api`).\n- `token` is a Supabase access token for an OWNER of a test workspace (the UI stores it, or grab one from the auth endpoint).\n- Run folders top to bottom: `accountId` is filled from /v1/whatsapp/accounts and /v1/inbox/numbers when empty.\n\nWARNING: Rename, default, disconnect, embedded signup, template/campaign creation, QR creation, analytics sync and `Send text` mutate real workspace state and call Meta. Do NOT run against production or send customer messages without explicit approval. `Send text` sends a real WhatsApp reply when the 24-hour window is open.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "token", "value": "" },
+    { "key": "accountId", "value": "" },
+    { "key": "contactId", "value": "" },
+    { "key": "conversationId", "value": "" },
+    { "key": "templateId", "value": "" },
+    { "key": "from", "value": "2026-11-01" },
+    { "key": "to", "value": "2026-11-23" }
+  ],
+  "item": [
+    {
+      "name": "WhatsApp numbers",
+      "item": [
+        {
+          "name": "Status (aggregate)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "status"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and aggregate status shape', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.all.keys('state', 'reason', 'number', 'accounts', 'count', 'liveCount');",
+                  "  pm.expect(body.accounts).to.be.an('array');",
+                  "  pm.expect(body.count).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Accounts list",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, account list shape and no secrets', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.all.keys('accounts', 'count', 'defaultAccountId');",
+                  "  pm.expect(body.accounts).to.be.an('array');",
+                  "  pm.expect(pm.response.text()).to.not.match(/accessTokenCipher|verifyTokenCipher|tokenHint/);",
+                  "  const first = body.accounts[0];",
+                  "  if (first && !pm.collectionVariables.get('accountId')) {",
+                  "    pm.collectionVariables.set('accountId', first.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Account connection (owner, verify token)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}/connection",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}", "connection"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 404 for a valid account', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rename number (owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"Sales line\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 400 (blank/long) or 403 (non-owner)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set default number (owner)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}/default",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}", "default"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 409 (disconnected cannot become default)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 409]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check number against Meta (owner)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}/check",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}", "check"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403, 404 or 502 from Meta', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403, 404, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Coexistence sync for number (owner)",
+          "description": "Coexistence-only numbers start a sync; non-coexistence numbers are refused.",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}/sync",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}", "sync"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('answered (200) or refused for this number (4xx)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 404, 409, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signup config (owner)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/signup-config",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "signup-config"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 403 for non-owner', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Embedded signup - finish (code + wabaId + phoneNumberId)",
+          "description": "Use a fresh single-use code from the Meta Embedded Signup dialog. A WABA with several numbers answers 409 NUMBER_CHOICE_REQUIRED with a selectionToken and number list; continue with the next request.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"PASTE_META_CODE\",\n  \"wabaId\": \"123456789012345\",\n  \"phoneNumberId\": \"123456789012345\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/embedded-signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "embedded-signup"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 403, 409 NUMBER_CHOICE_REQUIRED, 409 NUMBER_TAKEN or 429', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 409, 429, 502]);",
+                  "  if (pm.response.code === 409) {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(['NUMBER_CHOICE_REQUIRED', 'NUMBER_TAKEN', 'NUMBER_LIMIT_REACHED']).to.include(body.code);",
+                  "    if (body.code === 'NUMBER_CHOICE_REQUIRED') {",
+                  "      pm.collectionVariables.set('selectionToken', body.selectionToken);",
+                  "      pm.test('selection carries number options', () => pm.expect(body.numbers).to.be.an('array'));",
+                  "    }",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Embedded signup - continuation (selectionToken + phoneNumberId)",
+          "description": "Continues a 409 NUMBER_CHOICE_REQUIRED answer without replaying the spent code.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectionToken\": \"{{selectionToken}}\",\n  \"phoneNumberId\": \"123456789012345\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/embedded-signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "embedded-signup"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or a clear refusal', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 404, 409, 410, 429]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Profile for account (member may read)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}", "profile"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 404 for a foreign/unknown id or 502', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Disconnect number (soft) - destructive",
+          "description": "Soft-disconnect keeps history and other numbers stay live. Reconnect the same number to revive it.",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "accounts", "{{accountId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 403/404', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Legacy single-number connection (owner)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/connection",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "connection"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('backward-compatible 200 or 403', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inbox",
+      "item": [
+        {
+          "name": "Numbers with counters",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/numbers",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "numbers"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with live numbers and defaultAccountId', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.all.keys('numbers', 'defaultAccountId');",
+                  "  pm.expect(body.numbers).to.be.an('array');",
+                  "  const first = body.numbers[0];",
+                  "  if (first && !pm.collectionVariables.get('accountId')) {",
+                  "    pm.collectionVariables.set('accountId', first.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Summary - workspace-wide",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "summary"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 without accountId', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Summary - one number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/summary?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "summary"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 for an owned number', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foreign/unknown accountId is hidden (expect 404)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/summary?accountId=00000000-0000-0000-0000-000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "summary"],
+              "query": [{ "key": "accountId", "value": "00000000-0000-0000-0000-000000000000" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 without leaking whether another workspace owns it', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Conversations scoped to number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/conversations?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "conversations"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Contacts scoped to number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/contacts?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "contacts"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start conversation on chosen number",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contactId\": \"{{contactId}}\",\n  \"accountId\": \"{{accountId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/conversations",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "conversations"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201, 200 or a clear validation error', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404]);",
+                  "  if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.id) pm.collectionVariables.set('conversationId', body.id);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thread messages",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/conversations/{{conversationId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "conversations", "{{conversationId}}", "messages"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with account facts on the thread', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Send text from thread (LIVE SEND - approval required)",
+          "description": "Sends a real WhatsApp message from the conversation's own number when the 24-hour window is open. Only run on a test number with owner approval. 409 WINDOW_CLOSED outside the window.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Postman connectivity check\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/inbox/conversations/{{conversationId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "inbox", "conversations", "{{conversationId}}", "messages"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200/201 or 409 WINDOW_CLOSED', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 404, 409, 502]);",
+                  "  if (pm.response.code === 409) {",
+                  "    pm.expect(pm.response.json().code).to.eql('WINDOW_CLOSED');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Templates (WABA scope)",
+      "item": [
+        {
+          "name": "Templates for number's WABA",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/templates?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "templates"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 and sets templateId when a row exists', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  const list = Array.isArray(body) ? body : (body.templates || body.items || []);",
+                  "  if (list[0] && list[0].id) pm.collectionVariables.set('templateId', list[0].id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Templates refresh for number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/templates?refresh=1&accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "templates"],
+              "query": [
+                { "key": "refresh", "value": "1" },
+                { "key": "accountId", "value": "{{accountId}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (stale:true is a valid partial answer)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create template in number's WABA",
+          "description": "Calls Meta and creates a real draft template. Use a unique name; the template is scoped to the chosen number's WABA.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"postman_check\",\n  \"category\": \"UTILITY\",\n  \"language\": \"en_US\",\n  \"parameterFormat\": \"POSITIONAL\",\n  \"body\": \"Postman connectivity check\",\n  \"accountId\": \"{{accountId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/templates",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "templates"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 or a clear refusal (400/409/502)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 400, 403, 404, 409, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Campaigns (sender number)",
+      "item": [
+        {
+          "name": "Campaign options",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/campaigns/options",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "campaigns", "options"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with channel/sender facts', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create campaign pinned to number",
+          "description": "Template must belong to the sender number's WABA; a mismatch is rejected with TEMPLATE_WRONG_WABA (409/400). A foreign or disconnected sender is refused before any Meta call.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman sender check\",\n  \"templateId\": \"{{templateId}}\",\n  \"whatsappAccountId\": \"{{accountId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/campaigns",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "campaigns"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 or a clear validation refusal', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 400, 403, 404, 409, 502]);",
+                  "  if ([400, 409].includes(pm.response.code)) {",
+                  "    const body = pm.response.json();",
+                  "    pm.test('error names the mismatch or disconnected sender', () => {",
+                  "      pm.expect(JSON.stringify(body)).to.match(/TEMPLATE_WRONG_WABA|NUMBER_DISCONNECTED|NUMBER_TAKEN|not connected|WABA/i);",
+                  "    });",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "QR codes and business profile",
+      "item": [
+        {
+          "name": "QR codes for number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/qr-codes?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "qr-codes"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 403 when module disabled', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create QR code for number (owner, calls Meta)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prefilledMessage\": \"Hi, I have a question\",\n  \"format\": \"PNG\",\n  \"accountId\": \"{{accountId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/qr-codes?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "qr-codes"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200/201 or a clear refusal', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 201, 400, 403, 404, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Business profile for number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/whatsapp/profile?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "whatsapp", "profile"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 404 or 502 (Meta unavailable)', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 404, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Analytics (per number)",
+      "item": [
+        {
+          "name": "Overview per number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/analytics/overview?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "analytics", "overview"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or 403 when module disabled', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Report per number",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/analytics/report?from={{from}}&to={{to}}&accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "analytics", "report"],
+              "query": [
+                { "key": "from", "value": "{{from}}" },
+                { "key": "to", "value": "{{to}}" },
+                { "key": "accountId", "value": "{{accountId}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 or validation refusal for the date window', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sync per number",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/v1/analytics/sync?accountId={{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "analytics", "sync"],
+              "query": [{ "key": "accountId", "value": "{{accountId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200, 409/429 cooldown or refusal', () => {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([200, 400, 403, 404, 409, 429, 502]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

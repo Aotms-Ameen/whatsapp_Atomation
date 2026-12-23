@@ -3,7 +3,6 @@ import { BadGatewayException, BadRequestException, Injectable, Logger } from "@n
 import type { AuthClaims } from "../auth/auth.types";
 import { SecretBox } from "../common/crypto/secret-box";
 import { PrismaService } from "../prisma/prisma.service";
-import { defaultAccount } from "../whatsapp/default-account";
 import {
   MetaGraph,
   MetaRequestError,
@@ -17,6 +16,7 @@ import {
   rateLimitCooldownMessage,
 } from "../whatsapp/meta-rate-limit";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { resolveAnalyticsAccount } from "./account-scope";
 import type {
   AnalyticsHour,
   AnalyticsOverview,
@@ -72,33 +72,45 @@ export class AnalyticsService {
     private readonly limits: MetaRateLimitService,
   ) {}
 
-  async overview(claims: AuthClaims, refresh: boolean): Promise<AnalyticsOverview> {
+  async overview(
+    claims: AuthClaims,
+    refresh: boolean,
+    accountId?: string,
+  ): Promise<AnalyticsOverview> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
+    // One cache line per number: the default and a selected number hold
+    // different WABA figures, and a switch must not hand back the other's.
+    const scope = accountId?.trim() || null;
+    const key = scope ? `${workspaceId}:${scope}` : workspaceId;
 
-    const cached = this.cachedFor(workspaceId);
+    const cached = this.cachedFor(key);
 
     if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
       return cached.payload;
     }
 
-    const inflight = this.pending.get(workspaceId);
+    const inflight = this.pending.get(key);
     if (inflight) return inflight;
 
-    const work = this.load(workspaceId).finally(() => {
-      this.pending.delete(workspaceId);
+    const work = this.load(workspaceId, key, scope).finally(() => {
+      this.pending.delete(key);
     });
 
-    this.pending.set(workspaceId, work);
+    this.pending.set(key, work);
 
     return work;
   }
 
-  private async load(workspaceId: string): Promise<AnalyticsOverview> {
-    const target = await this.target(workspaceId);
+  private async load(
+    workspaceId: string,
+    key: string,
+    accountId: string | null,
+  ): Promise<AnalyticsOverview> {
+    const target = await this.target(workspaceId, accountId);
 
     if (!target) return disconnected();
 
-    const cached = this.cachedFor(workspaceId);
+    const cached = this.cachedFor(key);
     const open = this.limits.openFor(target.businessAccountId);
 
     if (open) {
@@ -112,7 +124,7 @@ export class AnalyticsService {
         };
       }
 
-      const stored = await this.storedOverview(workspaceId, target, warning);
+      const stored = await this.storedOverview(workspaceId, accountId, target, warning);
       if (stored) return stored;
 
       throw new BadGatewayException(warning);
@@ -206,7 +218,12 @@ export class AnalyticsService {
         return { ...cached.payload, stale: true, warning: explain(failure) };
       }
 
-      const stored = await this.storedOverview(workspaceId, target, explain(failure));
+      const stored = await this.storedOverview(
+        workspaceId,
+        accountId,
+        target,
+        explain(failure),
+      );
       if (stored) return stored;
 
       throw new BadGatewayException(explain(failure));
@@ -227,7 +244,7 @@ export class AnalyticsService {
       warning: unavailable.length > 0 ? explain(failure) : undefined,
     };
 
-    if (unavailable.length === 0) this.remember(workspaceId, payload);
+    if (unavailable.length === 0) this.remember(key, payload);
 
     return payload;
   }
@@ -238,6 +255,7 @@ export class AnalyticsService {
    */
   private async storedOverview(
     workspaceId: string,
+    accountId: string | null,
     target: { businessAccountId: string; currency: string | null },
     warning: string,
   ): Promise<AnalyticsOverview | null> {
@@ -260,10 +278,19 @@ export class AnalyticsService {
       lastSyncedAt: Date | null;
     }[] = [];
 
+    // A selected number reads the stored rows for its WABA: Meta reports
+    // template and pricing figures per WABA, and two numbers on one WABA
+    // share them. Without a selection the whole workspace stays in view.
+    const rowScope = accountId ? { wabaId: target.businessAccountId } : {};
+
     try {
       [templates, pricingRows] = await Promise.all([
         this.prisma.templateDailyStat.findMany({
-          where: { workspaceId, date: { gte: fromDay, lte: toDay } },
+          where: {
+            workspaceId,
+            ...rowScope,
+            date: { gte: fromDay, lte: toDay },
+          },
           select: {
             date: true,
             sentCount: true,
@@ -272,7 +299,11 @@ export class AnalyticsService {
           },
         }),
         this.prisma.pricingDailyStat.findMany({
-          where: { workspaceId, date: { gte: fromDay, lte: toDay } },
+          where: {
+            workspaceId,
+            ...rowScope,
+            date: { gte: fromDay, lte: toDay },
+          },
           select: {
             pricingCategory: true,
             volume: true,
@@ -386,18 +417,16 @@ export class AnalyticsService {
    * when the stored token cannot be decrypted, because that is a broken
    * connection rather than an empty account.
    */
-  private async target(workspaceId: string): Promise<{
+  private async target(
+    workspaceId: string,
+    accountId: string | null,
+  ): Promise<{
     version: string;
     businessAccountId: string;
     token: string;
     currency: string | null;
   } | null> {
-    const row = await defaultAccount(this.prisma, workspaceId, {
-      graphVersion: true,
-      businessAccountId: true,
-      accessTokenCipher: true,
-      currency: true,
-    });
+    const row = await resolveAnalyticsAccount(this.prisma, workspaceId, accountId);
 
     if (!row) return null;
 

@@ -14,6 +14,10 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -30,6 +34,16 @@ import {
   type TokenBinding,
 } from "../api";
 import { normalisePhone, type DraftRecipient } from "../recipients";
+import {
+  defaultSenderNumber,
+  findSenderNumber,
+  liveSenderNumbers,
+  resolveSenderAccountId,
+  senderFormProblem,
+  senderOptions,
+  templateFitsSenderWaba,
+  templatesForSender,
+} from "../sender";
 import { CampaignPreview } from "./campaign-preview";
 import { RecipientEditor } from "./recipient-editor";
 
@@ -81,11 +95,45 @@ export function CampaignForm({
   const [audienceLoading, setAudienceLoading] = React.useState(true);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[] | null>(null);
+  const [numbersFailed, setNumbersFailed] = React.useState(false);
+  const [defaultAccountId, setDefaultAccountId] = React.useState<string | null>(
+    null,
+  );
+  const [senderId, setSenderId] = React.useState<string | null>(
+    editing?.whatsappAccountId ?? null,
+  );
 
   const template =
     options.templates.find((entry) => entry.id === templateId) ?? null;
   const shape = template?.shape ?? null;
   const marketing = template?.category === "MARKETING";
+
+  // The sender is a live workspace number, or the campaign's existing pin
+  // when that number was disconnected or removed after the campaign was made.
+  const allNumbers = numbers ?? [];
+  const liveNumbers = liveSenderNumbers(allNumbers);
+  const defaultNumber = defaultSenderNumber(liveNumbers, defaultAccountId);
+  const defaultSelectedId = resolveSenderAccountId(
+    liveNumbers,
+    null,
+    defaultAccountId,
+  );
+  const selectedSenderId = senderId ?? defaultSelectedId;
+  const selectedSenderNumber = findSenderNumber(allNumbers, selectedSenderId);
+  const baselineSenderId = editing
+    ? (editing.whatsappAccountId ?? defaultSelectedId)
+    : null;
+  // The payload names a number only when it is new or moved: an untouched
+  // edit keeps a legacy unpinned draft unpinned and a dead pin untouched.
+  const senderPayloadId =
+    selectedSenderId !== null && selectedSenderId !== baselineSenderId
+      ? selectedSenderId
+      : null;
+  const senderChoices = senderOptions(
+    allNumbers,
+    editing ? selectedSenderId : null,
+  );
 
   // The audience is measured on the server, never from a client count: the
   // number on screen has to be the list that will be sent to.
@@ -119,6 +167,29 @@ export function CampaignForm({
     };
   }, [tagKey, audienceSource]);
 
+  // Sender choices are the workspace's own number list; templates are then
+  // filtered to that number's WABA, the same rule the server applies on save.
+  React.useEffect(() => {
+    let active = true;
+
+    fetchWorkspaceNumbers()
+      .then((payload) => {
+        if (!active) return;
+        setNumbers(payload.accounts);
+        setDefaultAccountId(payload.defaultAccountId);
+        setNumbersFailed(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setNumbers(null);
+        setNumbersFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function chooseTemplate(id: string) {
     const next = options.templates.find((entry) => entry.id === id);
 
@@ -135,6 +206,28 @@ export function CampaignForm({
         ]),
       ),
     );
+  }
+
+  function chooseSender(id: string) {
+    setSenderId(id);
+
+    // Creating starts from no template. A template from another WABA could
+    // not be sent from the new number, so it is cleared to be picked again.
+    // Editing keeps its fixed template and explains the mismatch below.
+    if (editing) return;
+
+    const next = findSenderNumber(allNumbers, id);
+
+    if (
+      template &&
+      !templateFitsSenderWaba(
+        template.businessAccountId,
+        next,
+        defaultNumber,
+      )
+    ) {
+      chooseTemplate("");
+    }
   }
 
   function toggleTag(tag: string) {
@@ -156,30 +249,81 @@ export function CampaignForm({
   const hasNumbers =
     editing?.audienceSource === "LIST" && editing.counts.total > 0;
 
-  const problems = problemsInForm({
-    name,
-    template,
-    shape,
-    bindings,
-    buttonUrls,
-    marketing,
-    optIn,
-    audienceSource,
-    listTotal,
-    schedule,
-  });
-
   const sample =
     audienceSource === "LIST"
       ? sampleOf(recipients[0])
       : (audience?.sample[0] ?? null);
   const needle = query.trim().toLowerCase();
-  const templates = options.templates.filter(
+  const senderTemplates =
+    numbers === null
+      ? []
+      : templatesForSender(
+          options.templates,
+          selectedSenderNumber,
+          defaultNumber,
+        );
+  // Editing keeps its template, so it stays listed even when the pinned
+  // number was removed; the buttons are disabled either way.
+  const pickableTemplates = editing
+    ? senderTemplates.some((entry) => entry.id === templateId)
+      ? senderTemplates
+      : [
+          ...options.templates.filter((entry) => entry.id === templateId),
+          ...senderTemplates,
+        ]
+    : senderTemplates;
+  const templates = pickableTemplates.filter(
     (entry) =>
       needle.length === 0 ||
       entry.name.toLowerCase().includes(needle) ||
       entry.category.toLowerCase().includes(needle),
   );
+  const templateEmptyMessage = numbersFailed
+    ? "The workspace numbers could not be read, so templates cannot be filtered yet."
+    : numbers === null
+      ? "Reading the workspace's numbers to match templates…"
+      : pickableTemplates.length === 0
+        ? selectedSenderNumber
+          ? "No approved template belongs to this number's WhatsApp Business account."
+          : "No number is selected, so there is no template to choose yet."
+        : "No approved template matches that search.";
+
+  const stalePin =
+    editing &&
+    editing.whatsappAccountId !== null &&
+    selectedSenderId === editing.whatsappAccountId
+      ? !selectedSenderNumber
+        ? "This campaign's number is no longer in the workspace. Keep it as the sender, or choose a live number above to move this campaign."
+        : selectedSenderNumber.status === "DISCONNECTED"
+          ? "This campaign's number is disconnected. Keep it as the sender, or choose a live number above to send from instead."
+          : null
+      : null;
+
+  const senderProblem = senderFormProblem({
+    loading: numbers === null && !numbersFailed,
+    failed: numbersFailed,
+    editing: Boolean(editing),
+    selectedSenderId,
+    baselineSenderId,
+    selectedNumber: selectedSenderNumber,
+    template,
+    defaultNumber,
+  });
+  const problems = [
+    ...(senderProblem ? [senderProblem] : []),
+    ...problemsInForm({
+      name,
+      template,
+      shape,
+      bindings,
+      buttonUrls,
+      marketing,
+      optIn,
+      audienceSource,
+      listTotal,
+      schedule,
+    }),
+  ];
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -192,6 +336,7 @@ export function CampaignForm({
     try {
       const draft = {
         name: name.trim(),
+        ...(senderPayloadId ? { whatsappAccountId: senderPayloadId } : {}),
         audienceSource,
         audienceTags: audienceSource === "SEGMENT" ? tags : [],
         variables: bindings,
@@ -247,7 +392,7 @@ export function CampaignForm({
           <SheetDescription>
             {editing
               ? "Only a draft or a scheduled campaign can change. The template stays the one Meta approved for this send."
-              : "One approved template, sent to a segment through the connected number."}
+              : "One approved template, sent to a segment through the number you choose."}
           </SheetDescription>
         </SheetHeader>
 
@@ -269,6 +414,61 @@ export function CampaignForm({
               </p>
             </section>
 
+            <section className="space-y-1.5">
+              <Label htmlFor="campaign-sender">Sender number</Label>
+
+              {numbersFailed ? (
+                <p
+                  className="rounded-lg border border-destructive/35 bg-destructive/5 px-3 py-2 text-[12px] leading-relaxed text-foreground"
+                  role="alert"
+                >
+                  The workspace numbers could not be read. Close this panel and
+                  try again.
+                </p>
+              ) : numbers === null ? (
+                <div
+                  className={cn(
+                    FIELD,
+                    "flex items-center gap-2 text-muted-foreground",
+                  )}
+                >
+                  <Loader2 className="size-4 shrink-0 animate-spin" />
+                  Reading the numbers this workspace can send from…
+                </div>
+              ) : senderChoices.length === 0 ? (
+                <p className="rounded-lg border border-warning/45 bg-warning/10 px-3 py-2 text-[12px] leading-relaxed text-foreground">
+                  No WhatsApp number is connected. Connect one on the WhatsApp
+                  screen before a campaign can send.
+                </p>
+              ) : (
+                <>
+                  <select
+                    className={FIELD}
+                    id="campaign-sender"
+                    onChange={(event) => chooseSender(event.target.value)}
+                    value={selectedSenderId ?? ""}
+                  >
+                    {senderChoices.map((choice) => (
+                      <option key={choice.id} value={choice.id}>
+                        {choice.detail
+                          ? `${choice.title} — ${choice.detail}`
+                          : choice.title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                    The campaign sends from this number, and templates are
+                    filtered to its WhatsApp Business account.
+                  </p>
+                  {stalePin ? (
+                    <p className="rounded-lg border border-warning/45 bg-warning/10 px-3 py-2 text-[12px] leading-relaxed text-foreground">
+                      {stalePin}
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </section>
+
             <section className="space-y-2">
               <h3 className="text-[13px] font-semibold text-foreground">
                 Template
@@ -281,7 +481,7 @@ export function CampaignForm({
                 </p>
               ) : null}
 
-              {options.templates.length > 6 ? (
+              {pickableTemplates.length > 6 ? (
                 <div className="relative">
                   <Search
                     aria-hidden="true"
@@ -306,7 +506,7 @@ export function CampaignForm({
               >
                 {templates.length === 0 ? (
                   <p className="px-1.5 py-2 text-[12.5px] text-muted-foreground">
-                    No approved template matches that search.
+                    {templateEmptyMessage}
                   </p>
                 ) : (
                   templates.map((entry) => {

@@ -17,6 +17,10 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -33,6 +37,15 @@ import {
 import { draftOf } from "../edit-draft";
 import { variablesOf } from "../format";
 import { IMAGE_LIMITS, LIMITS, problemsIn, type DraftValues } from "../rules";
+import {
+  accountIdForWaba,
+  findTemplateNumber,
+  resolveTemplateAccountId,
+  templateNumberDetail,
+  templateNumberTitle,
+  usableTemplateNumbers,
+  withTemplateAccountQuery,
+} from "../scope";
 import { ButtonList, type DraftButton } from "./button-list";
 import { ExampleFields } from "./example-fields";
 import { LanguageSelect } from "./language-select";
@@ -135,7 +148,14 @@ export interface EditSeed {
  * content starts filled in, and the three things Meta fixes at creation are
  * shown as facts rather than fields.
  */
-export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
+export function TemplateBuilder({
+  editing,
+  accountId: initialAccountId,
+}: {
+  editing?: EditSeed;
+  /** The number whose WABA receives a new draft; omitted means the workspace default. */
+  accountId?: string | null;
+}) {
   const router = useRouter();
   const toast = useToast();
   // The seed is read once, when the form mounts: from then on this screen owns
@@ -161,6 +181,49 @@ export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
   const [dragging, setDragging] = React.useState(false);
   const problemsRef = React.useRef<HTMLDivElement>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const [scopeNumber, setScopeNumber] = React.useState<WorkspaceNumber | null>(null);
+  const [scopeAccountId, setScopeAccountId] = React.useState<string | null>(
+    initialAccountId?.trim() || null,
+  );
+
+  const editingId = editing?.facts.id ?? null;
+  const editingWaba = editing?.facts.businessAccountId ?? null;
+
+  // Templates live on a WABA, not on this form. Resolve which number's account
+  // the draft rides: an edit follows the row's own WABA, a new draft follows
+  // the number the list sent here (or the workspace default).
+  React.useEffect(() => {
+    let active = true;
+
+    fetchWorkspaceNumbers()
+      .then((payload) => {
+        if (!active) return;
+
+        const usable = usableTemplateNumbers(payload.accounts);
+        const resolvedId = editingId
+          ? accountIdForWaba(usable, editingWaba)
+          : resolveTemplateAccountId(
+              usable,
+              initialAccountId,
+              payload.defaultAccountId,
+            );
+
+        setScopeAccountId(resolvedId);
+        setScopeNumber(
+          resolvedId ? findTemplateNumber(usable, resolvedId) : null,
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+
+        // Creation still works: the API falls back to the default account.
+        setScopeAccountId(initialAccountId?.trim() || null);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editingId, editingWaba, initialAccountId]);
 
   // The card only exists after the refusal renders, so it is scrolled to from
   // an effect rather than from the handler that produced it.
@@ -213,7 +276,11 @@ export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
     setUploading(true);
 
     try {
-      const uploaded = await uploadTemplateMedia(file, values.name);
+      const uploaded = await uploadTemplateMedia(
+        file,
+        values.name,
+        scopeAccountId,
+      );
 
       setSample(uploaded);
       update("mediaPath", uploaded.path);
@@ -262,7 +329,9 @@ export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
 
         router.push(`/workspace/templates/${saved.id}`);
       } else {
-        const created = await createTemplate(draft);
+        const created = await createTemplate(
+          scopeAccountId ? { ...draft, accountId: scopeAccountId } : draft,
+        );
 
         toast.push({
           title: "Sent to Meta",
@@ -270,7 +339,11 @@ export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
           tone: "success",
         });
 
-        router.push("/workspace/templates");
+        router.push(
+          scopeAccountId
+            ? withTemplateAccountQuery("/workspace/templates", scopeAccountId)
+            : "/workspace/templates",
+        );
       }
     } catch (error) {
       // A refusal is rendered verbatim: Meta's sentence is the only text that
@@ -338,6 +411,36 @@ export function TemplateBuilder({ editing }: { editing?: EditSeed }) {
           title="Details"
         >
           <div className="space-y-4">
+            <div className="rounded-lg border border-border bg-secondary/40 px-3.5 py-3">
+              <p className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                WhatsApp Business account
+              </p>
+
+              {scopeNumber ? (
+                <>
+                  <p className="mt-1 text-[13.5px] font-medium text-foreground">
+                    {templateNumberTitle(scopeNumber)}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] break-words text-muted-foreground">
+                    {templateNumberDetail(scopeNumber)}
+                  </p>
+                </>
+              ) : (
+                <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                  {editing
+                    ? editingWaba
+                      ? `WABA ${editingWaba}`
+                      : "The workspace default business account (legacy template)."
+                    : "Using the workspace default number's WhatsApp Business account."}
+                </p>
+              )}
+
+              <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                {editing
+                  ? "This template stays on the WABA it was created in; edits follow the row's own business account."
+                  : "This draft is submitted to this number's WABA. Only numbers on the same WABA can send it."}
+              </p>
+            </div>
             <div>
               <div className="flex items-baseline justify-between gap-2">
                 <Label htmlFor="template-name">Name</Label>

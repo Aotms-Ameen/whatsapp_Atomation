@@ -99,6 +99,27 @@ export interface UploadedTemplateMedia {
   height: number | null;
 }
 
+/** Columns every Graph call needs, plus the WABA and stamp the call is about. */
+const TARGET_SELECT = {
+  id: true,
+  graphVersion: true,
+  businessAccountId: true,
+  accessTokenCipher: true,
+  appId: true,
+  insightsEnabledAt: true,
+  status: true,
+} satisfies Prisma.WhatsAppAccountSelect;
+
+/** One number's Graph coordinates, resolved for a template operation. */
+interface GraphTarget {
+  id: string;
+  version: string;
+  businessAccountId: string;
+  token: string;
+  appId: string | null;
+  insightsEnabledAt: Date | null;
+}
+
 /**
  * Templates are the one place Meta, not this API, decides what exists.
  *
@@ -126,39 +147,53 @@ export class TemplatesService {
     private readonly limits: MetaRateLimitService,
   ) {}
 
-  async list(claims: AuthClaims, refresh: boolean): Promise<TemplateListPayload> {
+  async list(
+    claims: AuthClaims,
+    refresh: boolean,
+    accountId?: string,
+  ): Promise<TemplateListPayload> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const rows = await this.cached(workspaceId);
+    // Resolve the number first: its WABA decides which stored rows are ours.
+    const target = await this.target(workspaceId, accountId);
+    const scope = target?.businessAccountId ?? null;
+    const includeLegacy =
+      target !== null &&
+      (!accountId ||
+        (await this.sameWabaAsDefault(workspaceId, target.businessAccountId)));
+
+    const rows = await this.cached(workspaceId, scope, includeLegacy);
     const syncedAt = latestSync(rows);
     const fresh = syncedAt !== null && Date.now() - syncedAt.getTime() < SYNC_TTL_MS;
 
     if (!refresh && fresh) {
       return {
         connected: true,
+        businessAccountId: scope,
         templates: rows.map(facts),
         syncedAt: syncedAt.toISOString(),
         stale: false,
       };
     }
 
-    const target = await this.target(workspaceId);
-
     // No number means nothing to ask Meta for. Templates made before the
     // number was disconnected stay readable rather than vanishing.
     if (!target) {
       return {
         connected: false,
+        businessAccountId: null,
         templates: rows.map(facts),
         syncedAt: null,
         stale: rows.length > 0,
       };
     }
 
+    const failureKey = `${workspaceId}:${target.businessAccountId}`;
+
     try {
       const now = Date.now();
       const open = this.limits.openFor(target.businessAccountId, now);
-      const lastFailure = this.syncFailures.get(workspaceId);
+      const lastFailure = this.syncFailures.get(failureKey);
       const activeFailure =
         lastFailure && lastFailure.cooldownUntil > now ? lastFailure : null;
 
@@ -184,6 +219,7 @@ export class TemplatesService {
 
         return {
           connected: true,
+          businessAccountId: scope,
           templates: rows.map(facts),
           syncedAt: syncedAt ? syncedAt.toISOString() : null,
           stale: true,
@@ -199,12 +235,13 @@ export class TemplatesService {
         target.token,
       );
 
-      await this.store(workspaceId, items, complete);
-      this.syncFailures.delete(workspaceId);
+      await this.store(workspaceId, target.businessAccountId, items, complete);
+      this.syncFailures.delete(failureKey);
 
-      const synced = await this.cached(workspaceId);
+      const synced = await this.cached(workspaceId, scope, includeLegacy);
       return {
         connected: true,
+        businessAccountId: scope,
         templates: synced.map(facts),
         syncedAt: new Date().toISOString(),
         stale: false,
@@ -226,7 +263,7 @@ export class TemplatesService {
       );
       const cooldownUntil = at + cooldownMs;
 
-      this.syncFailures.set(workspaceId, {
+      this.syncFailures.set(failureKey, {
         lastFailureAt: at,
         cooldownUntil,
         error: reason,
@@ -236,6 +273,7 @@ export class TemplatesService {
 
       return {
         connected: true,
+        businessAccountId: scope,
         templates: rows.map(facts),
         syncedAt: syncedAt ? syncedAt.toISOString() : null,
         stale: true,
@@ -254,7 +292,7 @@ export class TemplatesService {
   async create(claims: AuthClaims, input: CreateTemplateDto): Promise<TemplateFacts> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const target = await this.target(workspaceId);
+    const target = await this.target(workspaceId, input.accountId);
 
     if (!target) {
       throw new BadRequestException(
@@ -336,18 +374,21 @@ export class TemplatesService {
           mediaUploadedAt: null,
         };
 
-    // Upsert on name+language: a previous attempt that Meta rejected may have
-    // left a row behind, and Meta treats name+language as the identity.
+    // Upsert on name+language inside the target WABA: a previous attempt that
+    // Meta rejected may have left a row behind, and Meta treats name+language
+    // as the identity within one WABA.
     const row = await this.prisma.messageTemplate.upsert({
       where: {
-        workspaceId_name_language: {
+        workspaceId_businessAccountId_name_language: {
           workspaceId,
+          businessAccountId: target.businessAccountId,
           name: draft.name,
           language: draft.language,
         },
       },
       create: {
         workspaceId,
+        businessAccountId: target.businessAccountId,
         metaId: created.id,
         name: draft.name,
         language: draft.language,
@@ -403,7 +444,7 @@ export class TemplatesService {
       );
     }
 
-    const target = await this.target(workspaceId);
+    const target = await this.targetForRow(workspaceId, row);
 
     if (!target) {
       throw new BadRequestException(
@@ -506,6 +547,9 @@ export class TemplatesService {
     const updated = await this.prisma.messageTemplate.update({
       where: { id: row.id },
       data: {
+        // A legacy null-WABA row edited through the default number adopts
+        // that WABA, so it stops being ambiguous after the first write.
+        businessAccountId: row.businessAccountId ?? target.businessAccountId,
         category: draft.category,
         components: components as Prisma.InputJsonValue,
         // An edit to a rejected template resubmits it, so it is in review from
@@ -548,7 +592,7 @@ export class TemplatesService {
     }
 
     if (row.metaId) {
-      const target = await this.target(workspaceId);
+      const target = await this.targetForRow(workspaceId, row);
 
       if (!target) {
         throw new BadRequestException(
@@ -590,6 +634,7 @@ export class TemplatesService {
     claims: AuthClaims,
     file: UploadedTemplateImage,
     name: string | undefined,
+    accountId?: string,
   ): Promise<UploadedTemplateMedia> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
@@ -602,11 +647,19 @@ export class TemplatesService {
       });
     }
 
-    const account = await defaultAccount(this.prisma, workspaceId, {
-      verifiedName: true,
-      businessName: true,
-      phoneNumberId: true,
-    });
+    const account = accountId
+      ? await this.namedAccount(workspaceId, accountId, {
+          verifiedName: true,
+          businessName: true,
+          phoneNumberId: true,
+          status: true,
+        })
+      : await defaultAccount(this.prisma, workspaceId, {
+          verifiedName: true,
+          businessName: true,
+          phoneNumberId: true,
+          status: true,
+        });
 
     const folder =
       account?.verifiedName ??
@@ -702,7 +755,7 @@ export class TemplatesService {
     const end = Math.floor(Date.now() / 1000);
     const start = end - days * 86_400;
 
-    const target = await this.target(workspaceId);
+    const target = await this.targetForRow(workspaceId, row);
 
     let points: TemplateAnalyticsPoint[] = [];
     let currency: string | null = null;
@@ -756,7 +809,7 @@ export class TemplatesService {
     return {
       templateId: row.id,
       templateName: row.name,
-      insightsEnabled: Boolean(target?.insightsEnabledAt),
+      insightsEnabled: (await this.insightsStamp(workspaceId, target)) !== null,
       window: {
         days,
         start: new Date(start * 1000).toISOString(),
@@ -788,6 +841,7 @@ export class TemplatesService {
   async performance(
     claims: AuthClaims,
     requestedDays: number | undefined,
+    accountId?: string,
   ): Promise<TemplatePerformancePayload> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
@@ -800,13 +854,25 @@ export class TemplatesService {
       end: new Date(end * 1000).toISOString(),
     };
 
-    const target = await this.target(workspaceId);
-    const insightsEnabled = Boolean(target?.insightsEnabledAt);
+    const target = await this.target(workspaceId, accountId);
+    const insightsEnabled = (await this.insightsStamp(workspaceId, target)) !== null;
+    const includeLegacy =
+      target !== null &&
+      (!accountId ||
+        (await this.sameWabaAsDefault(workspaceId, target.businessAccountId)));
 
     // Only rows Meta issued an id for can be asked about; a local draft has no
-    // history to measure.
+    // history to measure. Legacy null rows follow the default WABA's scope.
     const catalogue = await this.prisma.messageTemplate.findMany({
-      where: { workspaceId, metaId: { not: null }, status: { not: "DELETED" } },
+      where: {
+        ...this.wabaWhere(
+          workspaceId,
+          target?.businessAccountId ?? null,
+          includeLegacy,
+        ),
+        metaId: { not: null },
+        status: { not: "DELETED" },
+      },
       select: { id: true, metaId: true },
     });
 
@@ -919,10 +985,11 @@ export class TemplatesService {
    */
   async enableInsights(
     claims: AuthClaims,
+    accountId?: string,
   ): Promise<{ enabled: boolean; enabledAt: string }> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const target = await this.target(workspaceId);
+    const target = await this.target(workspaceId, accountId);
 
     if (!target) {
       throw new BadRequestException(
@@ -930,11 +997,10 @@ export class TemplatesService {
       );
     }
 
-    if (target.insightsEnabledAt) {
-      return {
-        enabled: true,
-        enabledAt: target.insightsEnabledAt.toISOString(),
-      };
+    const stamp = await this.insightsStamp(workspaceId, target);
+
+    if (stamp) {
+      return { enabled: true, enabledAt: stamp.toISOString() };
     }
 
     try {
@@ -949,8 +1015,10 @@ export class TemplatesService {
 
     const at = new Date();
 
-    await this.prisma.whatsAppAccount.update({
-      where: { id: target.id },
+    // The switch is WABA-wide at Meta, so every number on that WABA carries
+    // the stamp and none of them asks Meta a second time.
+    await this.prisma.whatsAppAccount.updateMany({
+      where: { workspaceId, businessAccountId: target.businessAccountId },
       data: { insightsEnabledAt: at },
     });
 
@@ -1092,6 +1160,7 @@ export class TemplatesService {
    */
   private async store(
     workspaceId: string,
+    businessAccountId: string,
     items: MessageTemplateDetails[],
     complete: boolean,
   ): Promise<void> {
@@ -1115,18 +1184,32 @@ export class TemplatesService {
       };
 
       const existing = await this.prisma.messageTemplate.findFirst({
-        where: { workspaceId, name, language },
+        where: { workspaceId, businessAccountId, name, language },
         select: { id: true },
       });
 
-      if (existing) {
+      // A row written before templates carried a WABA belongs to the default
+      // WABA. A sync from that WABA adopts it instead of leaving a duplicate
+      // and a ghost null-WABA row behind; any other WABA keeps its own row.
+      const legacy =
+        existing === null &&
+        (await this.sameWabaAsDefault(workspaceId, businessAccountId))
+          ? await this.prisma.messageTemplate.findFirst({
+              where: { workspaceId, businessAccountId: null, name, language },
+              select: { id: true },
+            })
+          : null;
+
+      const match = existing ?? legacy;
+
+      if (match) {
         await this.prisma.messageTemplate.update({
-          where: { id: existing.id },
-          data,
+          where: { id: match.id },
+          data: { ...data, businessAccountId },
         });
       } else {
         await this.prisma.messageTemplate.create({
-          data: { workspaceId, name, language, ...data },
+          data: { workspaceId, businessAccountId, name, language, ...data },
         });
       }
     }
@@ -1140,6 +1223,7 @@ export class TemplatesService {
     await this.prisma.messageTemplate.updateMany({
       where: {
         workspaceId,
+        businessAccountId,
         metaId: { not: null, notIn: present },
       },
       data: { status: "DELETED", lastSyncedAt: now },
@@ -1147,26 +1231,18 @@ export class TemplatesService {
   }
 
   /**
-   * The account's Graph coordinates. Null when nothing is connected; throws
-   * when the stored token cannot be decrypted, because that is a broken
-   * connection rather than an empty account.
+   * The account's Graph coordinates. Without `accountId` this is the default
+   * number; with one it must be a live number of this workspace. Null when
+   * nothing is connected; throws when the stored token cannot be decrypted,
+   * because that is a broken connection rather than an empty account.
    */
-  private async target(workspaceId: string): Promise<{
-    id: string;
-    version: string;
-    businessAccountId: string;
-    token: string;
-    appId: string | null;
-    insightsEnabledAt: Date | null;
-  } | null> {
-    const row = await defaultAccount(this.prisma, workspaceId, {
-      id: true,
-      graphVersion: true,
-      businessAccountId: true,
-      accessTokenCipher: true,
-      appId: true,
-      insightsEnabledAt: true,
-    });
+  private async target(
+    workspaceId: string,
+    accountId?: string,
+  ): Promise<GraphTarget | null> {
+    const row = accountId
+      ? await this.namedAccount(workspaceId, accountId, TARGET_SELECT)
+      : await defaultAccount(this.prisma, workspaceId, TARGET_SELECT);
 
     if (!row) return null;
 
@@ -1184,11 +1260,147 @@ export class TemplatesService {
     };
   }
 
-  private cached(workspaceId: string): Promise<MessageTemplate[]> {
+  /**
+   * The WABA a stored row belongs to. A null WABA is a legacy row and follows
+   * the default number. A row whose WABA has no live number left still resolves
+   * to null ("no number connected"), never to another WABA's number.
+   */
+  private async targetForRow(
+    workspaceId: string,
+    row: { businessAccountId: string | null },
+  ): Promise<GraphTarget | null> {
+    if (!row.businessAccountId) return this.target(workspaceId);
+
+    const account = await this.prisma.whatsAppAccount.findFirst({
+      where: {
+        workspaceId,
+        businessAccountId: row.businessAccountId,
+        status: { not: "DISCONNECTED" },
+      },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: TARGET_SELECT,
+    });
+
+    if (!account) return null;
+
+    const token = this.openOrNull(account.accessTokenCipher);
+
+    if (!token) throw new BadRequestException(NO_TOKEN);
+
+    return {
+      id: account.id,
+      version: account.graphVersion,
+      businessAccountId: account.businessAccountId,
+      token,
+      appId: account.appId,
+      insightsEnabledAt: account.insightsEnabledAt,
+    };
+  }
+
+  private async sameWabaAsDefault(
+    workspaceId: string,
+    businessAccountId: string,
+  ): Promise<boolean> {
+    const fallback = await defaultAccount(this.prisma, workspaceId, {
+      businessAccountId: true,
+    });
+
+    return fallback?.businessAccountId === businessAccountId;
+  }
+
+  /**
+   * When Meta's per-template insights switch was turned on for this WABA. The
+   * stamp is WABA-wide at Meta, so any number on that WABA answers for it.
+   */
+  private async insightsStamp(
+    workspaceId: string,
+    target: GraphTarget | null,
+  ): Promise<Date | null> {
+    if (!target) return null;
+    if (target.insightsEnabledAt) return target.insightsEnabledAt;
+
+    const stamped = await this.prisma.whatsAppAccount.findFirst({
+      where: {
+        workspaceId,
+        businessAccountId: target.businessAccountId,
+        insightsEnabledAt: { not: null },
+      },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: { insightsEnabledAt: true },
+    });
+
+    return stamped?.insightsEnabledAt ?? null;
+  }
+
+  /**
+   * One number of this workspace named explicitly. Mirrors the inbox filter:
+   * a malformed id answers 400, a foreign or missing row 404 like any other
+   * missing row, and a disconnected row 400 because it has no token to use.
+   */
+  private async namedAccount<S extends Prisma.WhatsAppAccountSelect>(
+    workspaceId: string,
+    accountId: string,
+    select: S,
+  ): Promise<Prisma.WhatsAppAccountGetPayload<{ select: S }>> {
+    if (!isUuid(accountId)) {
+      throw new BadRequestException("Unknown number filter.");
+    }
+
+    const row = await this.prisma.whatsAppAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select,
+    });
+
+    if (!row) {
+      throw new NotFoundException({
+        code: "NUMBER_MISSING",
+        message: "That WhatsApp number does not exist.",
+      });
+    }
+
+    if ((row as { status?: string }).status === "DISCONNECTED") {
+      throw new BadRequestException({
+        code: "NUMBER_DISCONNECTED",
+        message:
+          "That WhatsApp number is disconnected. Reconnect it before using it.",
+      });
+    }
+
+    return row;
+  }
+
+  private cached(
+    workspaceId: string,
+    businessAccountId: string | null = null,
+    includeLegacy = true,
+  ): Promise<MessageTemplate[]> {
     return this.prisma.messageTemplate.findMany({
-      where: { workspaceId },
+      where: this.wabaWhere(workspaceId, businessAccountId, includeLegacy),
       orderBy: [{ createdAt: "desc" }],
     });
+  }
+
+  /**
+   * Rows that belong to one WABA. Legacy rows written before templates carried
+   * a WABA are treated as the default account's WABA, so they join the default
+   * WABA's list (and a second number on that same WABA) but never another
+   * WABA's.
+   */
+  private wabaWhere(
+    workspaceId: string,
+    businessAccountId: string | null,
+    includeLegacy: boolean,
+  ): Prisma.MessageTemplateWhereInput {
+    if (!businessAccountId) return { workspaceId };
+
+    if (includeLegacy) {
+      return {
+        workspaceId,
+        OR: [{ businessAccountId }, { businessAccountId: null }],
+      };
+    }
+
+    return { workspaceId, businessAccountId };
   }
 
   private openOrNull(cipher: string | null): string | null {
@@ -1219,6 +1431,7 @@ export class TemplatesService {
 function facts(row: MessageTemplate): TemplateFacts {
   return {
     id: row.id,
+    businessAccountId: row.businessAccountId,
     metaId: row.metaId,
     name: row.name,
     language: row.language,
@@ -1291,6 +1504,12 @@ function clampDays(requested: number | undefined): number {
   }
 
   return Math.min(MAX_DAYS, Math.max(1, Math.floor(requested)));
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
 }
 
 /** Meta's own sentence when it gave one, then the transport reason. */

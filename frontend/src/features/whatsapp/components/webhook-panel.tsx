@@ -7,7 +7,12 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
-import { ApiError, rotateVerifyToken, type WhatsAppAccount } from "./api";
+import {
+  ApiError,
+  rotateAccountVerifyToken,
+  rotateVerifyToken,
+  type WhatsAppAccount,
+} from "./api";
 import { WebhookFields } from "./webhook-fields";
 
 const STEPS = [
@@ -27,12 +32,15 @@ const STEPS = [
  */
 export function WebhookPanel({
   account,
+  accountId,
   callbackUrl,
   onRotated,
   onContinue,
   onEditDetails,
 }: {
   account: WhatsAppAccount;
+  /** When set, rotation targets this number instead of the default row. */
+  accountId?: string;
   callbackUrl: string | null;
   onRotated: () => void;
   onContinue: () => void;
@@ -49,7 +57,9 @@ export function WebhookPanel({
     setPending(true);
 
     try {
-      const result = await rotateVerifyToken();
+      const result = accountId
+        ? await rotateAccountVerifyToken(accountId)
+        : await rotateVerifyToken();
 
       if (!result.rotated) {
         toast.push({

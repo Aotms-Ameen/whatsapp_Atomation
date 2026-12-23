@@ -633,6 +633,10 @@ enum ParameterFormat {
 model MessageTemplate {
   id              String          @id @default(uuid()) @db.Uuid
   workspaceId     String          @map("workspace_id") @db.Uuid
+  /// The WhatsApp Business Account (WABA) that owns this template at Meta.
+  /// Templates are per WABA, so two numbers in different WABAs may share a
+  /// template name. Null only on legacy rows whose workspace had no account.
+  businessAccountId String?       @map("business_account_id")
   /// The template id Meta assigned. Null until Meta accepts the creation call.
   metaId          String?         @map("meta_id")
   name            String
@@ -663,12 +667,13 @@ model MessageTemplate {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   campaigns Campaign[]
 
-  /// One row per Meta template. Two workspaces can never share an id, but the
-  /// pair is the real key: a sync upserts on it.
-  @@unique([workspaceId, metaId])
-  /// Name + language is Meta's own uniqueness rule; a row without a metaId
-  /// still cannot be duplicated.
-  @@unique([workspaceId, name, language])
+  /// One row per Meta template within its WABA. Two workspaces can never
+  /// share an id, but the WABA pair is the real key: a sync upserts on it.
+  @@unique([workspaceId, businessAccountId, metaId], map: "message_templates_waba_meta_id_key")
+  /// Name + language is Meta's own uniqueness rule inside one WABA; a row
+  /// without a metaId still cannot be duplicated there.
+  @@unique([workspaceId, businessAccountId, name, language], map: "message_templates_waba_name_language_key")
+  @@index([workspaceId, businessAccountId, status], map: "message_templates_waba_status_idx")
   @@index([workspaceId, status])
   @@map("message_templates")
 }

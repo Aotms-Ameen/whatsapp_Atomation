@@ -21,6 +21,7 @@ import {
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import type { ConnectionStatus } from "@/lib/api/whatsapp-status";
 import { cn } from "@/lib/utils";
+import { connectionTooltip } from "@/lib/workspace/connection-summary";
 
 const GLASS_SPRING = {
   type: "spring" as const,
@@ -36,21 +37,14 @@ function dotFor(
 ): { tone: StatusDotTone; label: string } | null {
   if (item.statusKey !== "whatsapp" || state.state === "none") return null;
 
-  if (state.state === "live") {
-    return { tone: "live", label: "WhatsApp connected and receiving events" };
-  }
+  const tone: StatusDotTone =
+    state.state === "live"
+      ? "live"
+      : state.state === "pending"
+        ? "pending"
+        : "error";
 
-  if (state.state === "pending") {
-    return {
-      tone: "pending",
-      label: "WhatsApp saved — waiting for Meta to confirm the webhook",
-    };
-  }
-
-  return {
-    tone: "error",
-    label: `WhatsApp error: ${state.reason ?? "Meta rejected the stored credentials"}`,
-  };
+  return { tone, label: connectionTooltip(state) };
 }
 
 /**

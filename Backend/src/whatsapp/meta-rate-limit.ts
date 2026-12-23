@@ -87,10 +87,17 @@ interface BreakerRecord {
  * estimated_time_to_regain_access }`. `x-app-usage` and `x-ad-account-usage`
  * are single objects with the same percentage fields. Anything unexpected is
  * ignored rather than trusted.
+ *
+ * When `nodeKey` is supplied, only the business-use-case entry addressed to
+ * that node is read. A response can carry usage for several assets; taking
+ * the highest of all of them would let one busy WABA open the breaker for an
+ * unrelated number or account. Without a key the old whole-header reading is
+ * kept for callers that parse headers on their own.
  */
 export function parseRateLimitHeaders(
   headers: Headers | null | undefined,
   now = Date.now(),
+  nodeKey?: string | null,
 ): MetaRateLimitUsage | null {
   if (!headers) return null;
 
@@ -108,7 +115,11 @@ export function parseRateLimitHeaders(
 
   const business = parseJson(captured["x-business-use-case-usage"]);
   if (business !== null) {
-    for (const entry of usageEntries(business)) {
+    const entries = nodeKey
+      ? scopedUsageEntries(business, nodeKey)
+      : usageEntries(business);
+
+    for (const entry of entries) {
       peakPercent = maxOf(peakPercent, entry.peakPercent);
       estimatedRegainAccessMinutes = maxOf(
         estimatedRegainAccessMinutes,
@@ -426,6 +437,17 @@ function parseJson(value: string | undefined): unknown {
 interface UsageFields {
   peakPercent: number | null;
   estimatedRegainAccessMinutes: number | null;
+}
+
+/**
+ * The entries addressed to one Graph node only. Business-use-case headers are
+ * keyed by asset id; other assets' entries say nothing about this node.
+ */
+function scopedUsageEntries(value: unknown, nodeKey: string): UsageFields[] {
+  if (!isRecord(value)) return [];
+  if (!Object.prototype.hasOwnProperty.call(value, nodeKey)) return [];
+
+  return usageEntries(value[nodeKey]);
 }
 
 function usageEntries(value: unknown): UsageFields[] {

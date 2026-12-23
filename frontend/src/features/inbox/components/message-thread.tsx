@@ -64,6 +64,10 @@ import {
   messageSnippet,
   windowCountdown,
 } from "../format";
+import {
+  conversationAccountLabel,
+  conversationAccountTitle,
+} from "../numbers";
 import { MessageContents, MessageLabel, MessageMedia } from "./message-media";
 
 type Entry =
@@ -239,6 +243,11 @@ export function MessageThread({
   }
 
   const conversation = thread.conversation;
+  // Which of the workspace's numbers this thread belongs to. The header names
+  // it beside the customer's phone so a reply is never sent from the wrong
+  // inbox without the agent being able to see which number is which.
+  const accountLabel = conversationAccountLabel(conversation.account);
+  const accountTitle = conversationAccountTitle(conversation.account);
 
   /**
    * Reassignment belongs to a manager. An agent's queue lists their own and
@@ -428,6 +437,20 @@ export function MessageThread({
                     {displayPhone(
                       conversation.contact.phone ?? conversation.contact.waId,
                     )}
+                  </span>
+                  <span aria-hidden="true" className="shrink-0 text-muted-foreground/50">
+                    ·
+                  </span>
+                </>
+              ) : null}
+              {accountLabel ? (
+                <>
+                  <span
+                    className="flex min-w-0 items-center gap-1"
+                    title={accountTitle ?? undefined}
+                  >
+                    <Smartphone aria-hidden="true" className="size-3 shrink-0" />
+                    <span className="truncate">{accountLabel}</span>
                   </span>
                   <span aria-hidden="true" className="shrink-0 text-muted-foreground/50">
                     ·

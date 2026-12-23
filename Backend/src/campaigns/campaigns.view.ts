@@ -13,6 +13,21 @@ import {
 } from "./campaigns.types";
 
 /**
+ * The number a campaign sends from, as the list and detail screens name it.
+ *
+ * An unpinned draft answers with the workspace default, because that is the
+ * number the engine will pin on the first send. `id` is the account row; a
+ * pinned row that no longer exists keeps its id with null facts.
+ */
+export interface CampaignSender {
+  id: string;
+  label: string | null;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  status: string | null;
+}
+
+/**
  * A campaign as the browser sees it.
  *
  * `insights` always carries all five statuses, zero-filled, because a missing
@@ -24,6 +39,10 @@ export interface CampaignView {
   id: string;
   name: string;
   status: CampaignStatus;
+  /** The pinned account, null while an unpinned draft waits for its first send. */
+  whatsappAccountId: string | null;
+  /** The number it sends from, or null when no number is connected. */
+  sender: CampaignSender | null;
   template: {
     id: string;
     name: string;
@@ -51,6 +70,7 @@ export interface CampaignView {
 export function campaignView(
   row: CampaignRow,
   insights: InsightBuckets = {},
+  sender: CampaignSender | null = null,
 ): CampaignView {
   const filled = Object.fromEntries(
     MESSAGE_STATUSES.map((status) => [status, insights[status] ?? 0]),
@@ -60,6 +80,8 @@ export function campaignView(
     id: row.id,
     name: row.name,
     status: row.status,
+    whatsappAccountId: row.whatsappAccountId,
+    sender,
     template: {
       id: row.template.id,
       name: row.template.name,

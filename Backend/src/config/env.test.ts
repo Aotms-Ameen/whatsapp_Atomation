@@ -34,3 +34,22 @@ test("a configuration id that is not numeric is rejected", () => {
 
   assert.equal(parsed.success, false);
 });
+
+test("the WhatsApp number cap defaults to 10 and accepts a positive override", () => {
+  assert.equal(envSchema.parse(base).WHATSAPP_MAX_NUMBERS_PER_WORKSPACE, 10);
+  assert.equal(
+    envSchema.parse({ ...base, WHATSAPP_MAX_NUMBERS_PER_WORKSPACE: "" })
+      .WHATSAPP_MAX_NUMBERS_PER_WORKSPACE,
+    10,
+  );
+  assert.equal(
+    envSchema.parse({ ...base, WHATSAPP_MAX_NUMBERS_PER_WORKSPACE: "4" })
+      .WHATSAPP_MAX_NUMBERS_PER_WORKSPACE,
+    4,
+  );
+  assert.equal(
+    envSchema.safeParse({ ...base, WHATSAPP_MAX_NUMBERS_PER_WORKSPACE: "0" })
+      .success,
+    false,
+  );
+});

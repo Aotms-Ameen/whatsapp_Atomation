@@ -16,6 +16,11 @@ export class ApiError extends Error {
     message: string,
     /** A discriminator the server chose, e.g. `WINDOW_CLOSED`. */
     readonly code?: string,
+    /**
+     * The parsed error body, for structured refusals the UI has to act on —
+     * e.g. `NUMBER_CHOICE_REQUIRED` carrying the numbers Meta listed.
+     */
+    readonly details?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -112,6 +117,7 @@ export async function download(path: string): Promise<Blob> {
       response.status,
       describe(payload, response.status),
       codeOf(payload),
+      payload,
     );
   }
 
@@ -168,6 +174,7 @@ async function send<T>(
       response.status,
       describe(payload, response.status),
       codeOf(payload),
+      payload,
     );
   }
 

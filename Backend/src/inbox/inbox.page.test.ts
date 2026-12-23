@@ -65,6 +65,11 @@ const row = {
     profileName: "Dosa",
     phoneDisplay: "+91 99000 00000",
   },
+  account: {
+    id: "acct-1",
+    label: null,
+    whatsapp: { displayPhoneNumber: "+91 99000 00000", verifiedName: "Dosa" },
+  },
   assignedTo: null,
   agent: null,
   lastMessageAt: at,

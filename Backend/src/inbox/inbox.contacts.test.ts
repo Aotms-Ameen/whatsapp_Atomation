@@ -58,6 +58,11 @@ type ConversationRow = {
     profileName: string | null;
     phoneDisplay: string | null;
   };
+  account: {
+    id: string;
+    label: string | null;
+    whatsapp: { displayPhoneNumber: string | null; verifiedName: string | null } | null;
+  };
   assignedTo: { id: string; fullName: string | null; email: string } | null;
   agent: { id: string; name: string } | null;
 };
@@ -105,6 +110,11 @@ function makeConversation(
       waId: contact.waId,
       profileName: contact.profileName,
       phoneDisplay: contact.phoneDisplay,
+    },
+    account: {
+      id: accountId,
+      label: null,
+      whatsapp: { displayPhoneNumber: null, verifiedName: null },
     },
     assignedTo: null,
     agent: null,

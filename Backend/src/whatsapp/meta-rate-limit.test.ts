@@ -80,6 +80,35 @@ test("malformed or hostile rate-limit headers are ignored safely", () => {
   assert.equal(parseRateLimitHeaders(null), null);
 });
 
+test("usage headers are scoped to the node the response came from", () => {
+  const now = 1_700_000_000_000;
+  const headers = new Headers({
+    "x-business-use-case-usage": JSON.stringify({
+      "waba-busy": [{ call_count: 100, total_time: 100 }],
+      "waba-idle": [{ call_count: 12, total_time: 30 }],
+    }),
+  });
+
+  const idle = parseRateLimitHeaders(headers, now, "waba-idle");
+  assert.ok(idle);
+  assert.equal(idle.peakPercent, 30);
+
+  const busy = parseRateLimitHeaders(headers, now, "waba-busy");
+  assert.ok(busy);
+  assert.equal(busy.peakPercent, 100);
+
+  // A node absent from the header learns nothing from a sibling's numbers.
+  const absent = parseRateLimitHeaders(headers, now, "phone-1");
+  assert.ok(absent);
+  assert.equal(absent.peakPercent, null);
+  assert.equal(absent.estimatedRegainAccessMinutes, null);
+
+  // Without a node key the whole header is still read for standalone callers.
+  const whole = parseRateLimitHeaders(headers, now);
+  assert.ok(whole);
+  assert.equal(whole.peakPercent, 100);
+});
+
 test("retry-after also accepts an HTTP date", () => {
   const now = 1_700_000_000_000;
   const usage = parseRateLimitHeaders(

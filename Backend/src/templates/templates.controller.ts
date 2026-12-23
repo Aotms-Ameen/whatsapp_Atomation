@@ -49,8 +49,16 @@ export class TemplatesController {
    * list itself is still real.
    */
   @Get()
-  list(@CurrentUser() claims: AuthClaims, @Query("refresh") refresh?: string) {
-    return this.templates.list(claims, refresh === "1" || refresh === "true");
+  list(
+    @CurrentUser() claims: AuthClaims,
+    @Query("refresh") refresh?: string,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.templates.list(
+      claims,
+      refresh === "1" || refresh === "true",
+      accountId,
+    );
   }
 
   /**
@@ -84,6 +92,7 @@ export class TemplatesController {
     @CurrentUser() claims: AuthClaims,
     @UploadedFile() file: UploadedTemplateImage | undefined,
     @Body("name") name?: string,
+    @Body("accountId") accountId?: string,
   ) {
     if (!file) {
       // Without this the service would inspect an empty buffer and blame the
@@ -91,7 +100,7 @@ export class TemplatesController {
       throw new BadRequestException("Choose an image to upload.");
     }
 
-    return this.templates.uploadMedia(claims, file, name);
+    return this.templates.uploadMedia(claims, file, name, accountId);
   }
 
   /**
@@ -135,8 +144,11 @@ export class TemplatesController {
   @Roles("ADMIN")
   @HttpCode(200)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  enableInsights(@CurrentUser() claims: AuthClaims) {
-    return this.templates.enableInsights(claims);
+  enableInsights(
+    @CurrentUser() claims: AuthClaims,
+    @Query("accountId") accountId?: string,
+  ) {
+    return this.templates.enableInsights(claims, accountId);
   }
 
   /**
@@ -149,12 +161,14 @@ export class TemplatesController {
   performance(
     @CurrentUser() claims: AuthClaims,
     @Query("days") days?: string,
+    @Query("accountId") accountId?: string,
   ) {
     const parsed = days === undefined ? undefined : Number(days);
 
     return this.templates.performance(
       claims,
       parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined,
+      accountId,
     );
   }
 

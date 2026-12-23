@@ -42,6 +42,14 @@ export interface CoexistenceSync {
 }
 
 export interface WhatsAppAccount {
+  /** The channel account's id; a conversation's `accountId` points at this. */
+  id: string;
+  /** Same value as `id`; named for the conversation column it scopes. */
+  accountId: string;
+  /** The owner's name for this number; null until they rename it. */
+  label: string | null;
+  /** True for the one number this workspace answers from by default. */
+  isDefault: boolean;
   phoneNumberId: string;
   businessAccountId: string;
   graphVersion: string;
@@ -67,6 +75,42 @@ export interface WhatsAppAccount {
   verifyTokenHint: string;
   appSecretHint: string | null;
   webhook: WebhookFacts;
+}
+
+/** Safe public facts about one number, as the list route returns them. */
+export interface AccountSummary {
+  id: string;
+  accountId: string;
+  label: string | null;
+  isDefault: boolean;
+  phoneNumberId: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  businessAccountId: string;
+  businessName: string | null;
+  status: string;
+  source: "MANUAL" | "EMBEDDED_SIGNUP";
+  qualityRating: string | null;
+  tokenExpiresAt: string | null;
+  lastVerifiedAt: string | null;
+  lastEventAt: string | null;
+  /** Proof the pipe is open: Meta's handshake or a signed delivery. */
+  receiving: boolean;
+  onBizApp: boolean;
+  sync: CoexistenceSync;
+  failureReason: string | null;
+}
+
+export interface AccountListPayload {
+  accounts: AccountSummary[];
+  count: number;
+  defaultAccountId: string | null;
+}
+
+/** The status route's verdict for a single number after a forced re-check. */
+export interface AccountCheckResult {
+  state: "none" | "pending" | "live" | "error";
+  reason: string | null;
 }
 
 /** Where the flow stands, as the API computes it. `details` = nothing stored. */
@@ -163,11 +207,84 @@ export function fetchConnection(): Promise<ConnectionPayload> {
   return request<ConnectionPayload>("/v1/whatsapp/connection", { method: "GET" });
 }
 
-/** One Graph read per call: the profile edge, for the stored number. */
-export function fetchBusinessProfile(): Promise<BusinessProfilePayload> {
-  return request<BusinessProfilePayload>("/v1/whatsapp/profile", {
+/** Every number the workspace holds, default first. Any member may read it. */
+export function fetchAccounts(): Promise<AccountListPayload> {
+  return request<AccountListPayload>("/v1/whatsapp/accounts", {
     method: "GET",
   });
+}
+
+/** One number's connection details; the owner's screen is the only caller. */
+export function fetchAccountConnection(
+  accountId: string,
+): Promise<ConnectionPayload> {
+  return request<ConnectionPayload>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/connection`,
+    { method: "GET" },
+  );
+}
+
+export function renameAccount(
+  accountId: string,
+  label: string,
+): Promise<{ account: AccountSummary }> {
+  return request<{ account: AccountSummary }>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}`,
+    { method: "PATCH", body: JSON.stringify({ label }) },
+  );
+}
+
+export function setDefaultAccount(
+  accountId: string,
+): Promise<{ account: AccountSummary }> {
+  return request<{ account: AccountSummary }>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/default`,
+    { method: "POST" },
+  );
+}
+
+export function checkAccount(accountId: string): Promise<AccountCheckResult> {
+  return request<AccountCheckResult>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/check`,
+    { method: "POST" },
+  );
+}
+
+export function disconnectAccount(
+  accountId: string,
+): Promise<{ removed: boolean }> {
+  return request<{ removed: boolean }>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function syncAccount(
+  accountId: string,
+): Promise<{ sync: CoexistenceSync }> {
+  return request<{ sync: CoexistenceSync }>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/sync`,
+    { method: "POST" },
+  );
+}
+
+export function rotateAccountVerifyToken(
+  accountId: string,
+): Promise<{ rotated: boolean; verifyToken: string | null }> {
+  return request<{ rotated: boolean; verifyToken: string | null }>(
+    `/v1/whatsapp/accounts/${encodeURIComponent(accountId)}/verify-token/rotate`,
+    { method: "POST" },
+  );
+}
+
+/** One Graph read per call: the profile edge, for the chosen number. */
+export function fetchBusinessProfile(
+  accountId?: string,
+): Promise<BusinessProfilePayload> {
+  return request<BusinessProfilePayload>(
+    scopedRoute("/v1/whatsapp/profile", accountId),
+    { method: "GET" },
+  );
 }
 
 export function disconnectWhatsApp(): Promise<{ removed: boolean }> {
@@ -200,20 +317,33 @@ export function checkConnection(): Promise<{
   return request("/v1/whatsapp/check", { method: "POST" });
 }
 
+/** Scopes a per-number route by `accountId`; blank lets the server pick the default. */
+function scopedRoute(path: string, accountId?: string | null): string {
+  const wanted = accountId?.trim();
+  return wanted
+    ? `${path}?accountId=${encodeURIComponent(wanted)}`
+    : path;
+}
+
 /** One Graph read per call, like the profile: this is not a cached list. */
-export function fetchQrCodes(): Promise<QrCodeList> {
-  return request<QrCodeList>("/v1/whatsapp/qr-codes", { method: "GET" });
+export function fetchQrCodes(accountId?: string): Promise<QrCodeList> {
+  return request<QrCodeList>(scopedRoute("/v1/whatsapp/qr-codes", accountId), {
+    method: "GET",
+  });
 }
 
 /**
  * Creating is what puts the image on Meta's CDN; the reply carries `imageUrl`
  * for the format asked for here.
  */
-export function createQrCode(input: {
-  prefilledMessage: string;
-  format: QrFormat;
-}): Promise<{ code: QrCode }> {
-  return request<{ code: QrCode }>("/v1/whatsapp/qr-codes", {
+export function createQrCode(
+  input: {
+    prefilledMessage: string;
+    format: QrFormat;
+  },
+  accountId?: string,
+): Promise<{ code: QrCode }> {
+  return request<{ code: QrCode }>(scopedRoute("/v1/whatsapp/qr-codes", accountId), {
     method: "POST",
     body: JSON.stringify(input),
   });
@@ -226,16 +356,20 @@ export function createQrCode(input: {
 export function updateQrCode(
   code: string,
   prefilledMessage: string,
+  accountId?: string,
 ): Promise<{ code: QrCode }> {
   return request<{ code: QrCode }>(
-    `/v1/whatsapp/qr-codes/${encodeURIComponent(code)}`,
+    scopedRoute(`/v1/whatsapp/qr-codes/${encodeURIComponent(code)}`, accountId),
     { method: "PATCH", body: JSON.stringify({ prefilledMessage }) },
   );
 }
 
-export function deleteQrCode(code: string): Promise<{ removed: boolean }> {
+export function deleteQrCode(
+  code: string,
+  accountId?: string,
+): Promise<{ removed: boolean }> {
   return request<{ removed: boolean }>(
-    `/v1/whatsapp/qr-codes/${encodeURIComponent(code)}`,
+    scopedRoute(`/v1/whatsapp/qr-codes/${encodeURIComponent(code)}`, accountId),
     { method: "DELETE" },
   );
 }
@@ -257,15 +391,27 @@ export function fetchSignupConfig(): Promise<SignupConfig> {
 }
 
 /** What Meta's dialog handed the browser: no token, no secret. */
-export interface EmbeddedSignupInput {
-  code: string;
-  wabaId: string;
-  /**
-   * Absent when Meta finished with the business account alone — a number that
-   * stays in use in the WhatsApp Business app. The server resolves it then.
-   */
-  phoneNumberId?: string;
-}
+export type EmbeddedSignupInput =
+  | {
+      code: string;
+      wabaId: string;
+      /**
+       * Absent when Meta finished with the business account alone — a number
+       * that stays in use in the WhatsApp Business app. The server resolves it
+       * then.
+       */
+      phoneNumberId?: string;
+    }
+  | {
+      /**
+       * Sealed continuation state from `NUMBER_CHOICE_REQUIRED`. Meta's signup
+       * code is single-use, so the second request carries this instead of
+       * replaying the code.
+       */
+      selectionToken: string;
+      /** The number the owner picked from the list the server returned. */
+      phoneNumberId: string;
+    };
 
 /**
  * The server trades the code, proves the number belongs to the authorised

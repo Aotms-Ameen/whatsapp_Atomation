@@ -560,7 +560,14 @@ export class WhatsAppWebhookService {
   ): Promise<void> {
     for (const event of events) {
       const { count } = await this.prisma.messageTemplate.updateMany({
-        where: { workspaceId, metaId: event.templateId },
+        where: {
+          workspaceId,
+          // A Meta template id belongs to one WABA. Matching the WABA too keeps
+          // a verdict from touching a same-id row cached for another WABA, and
+          // updates every language copy cached under that WABA.
+          businessAccountId: event.wabaId,
+          metaId: event.templateId,
+        },
         data: {
           status: event.event,
           // A rejection carries the reason; anything else clears it.

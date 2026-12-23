@@ -33,6 +33,7 @@ import { SendReactionDto } from "./dto/send-reaction.dto";
 import { SendTemplateDto } from "./dto/send-template.dto";
 import { SendTextDto } from "./dto/send-text.dto";
 import { StartConversationDto } from "./dto/start-conversation.dto";
+import { SummaryQueryDto } from "./dto/summary-query.dto";
 import { UpdateConversationDto } from "./dto/update-conversation.dto";
 import { MAX_MEDIA_BYTES, type UploadedMedia } from "./inbox.sender";
 import { InboxService } from "./inbox.service";
@@ -76,8 +77,8 @@ export class InboxController {
   /**
    * POST /api/v1/inbox/conversations — open a chat with a contact.
    *
-   * Finds the existing thread on the default number or creates an empty one;
-   * nothing is sent to the customer here.
+   * Finds the existing thread on the chosen number (the default when none is
+   * named) or creates an empty one; nothing is sent to the customer here.
    */
   @Post("conversations")
   startConversation(
@@ -87,12 +88,28 @@ export class InboxController {
     return this.inbox.startConversation(claims, dto);
   }
 
-  /** GET /api/v1/inbox/summary — counters for the header, and whether a number
+  /**
+   * GET /api/v1/inbox/numbers — every live number with its inbox counters.
+   *
+   * One grouped query supplies open/pending/closed and unread totals for all
+   * numbers together. Disconnected numbers keep their readable history but are
+   * left out here: they are not inboxes anyone can work.
+   */
+  @Get("numbers")
+  numbers(@CurrentUser() claims: AuthClaims) {
+    return this.inbox.numbers(claims);
+  }
+
+  /**
+   * GET /api/v1/inbox/summary — counters for the header, and whether a number
    * exists. A null channel is what turns the page into "connect a number".
+   *
+   * `accountId` scopes the counters and channel facts to one number; absent
+   * keeps the workspace-wide answer a single-number inbox has always given.
    */
   @Get("summary")
-  summary(@CurrentUser() claims: AuthClaims) {
-    return this.inbox.summary(claims);
+  summary(@CurrentUser() claims: AuthClaims, @Query() query: SummaryQueryDto) {
+    return this.inbox.summary(claims, query);
   }
 
   /** GET /api/v1/inbox/agents — who a conversation can be assigned to. */

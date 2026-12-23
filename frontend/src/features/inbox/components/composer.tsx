@@ -250,6 +250,7 @@ export function Composer({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {mode === "template" ? (
           <TemplatePanel
+            accountId={conversation.account.id}
             conversationId={conversation.id}
             locked={locked}
             onModeChange={switchMode}

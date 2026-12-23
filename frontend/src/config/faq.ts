@@ -31,7 +31,12 @@ export const faqs = [
   {
     question: "How is billing handled?",
     answer:
-      "Starter, Growth and Business are billed in INR and exclude 18% GST, monthly by default. Annual billing takes 10% off the plan price and is charged once a year. The one time setup fee is billed once, with the first invoice. Each plan covers one WhatsApp number, so a second number runs in its own workspace on its own plan. Meta's message charges are separate and paid by you to Meta, not to us.",
+      "Starter, Growth and Business are billed in INR and exclude 18% GST, monthly by default. Annual billing takes 10% off the plan price and is charged once a year. The one time setup fee is billed once, with the first invoice. Plans do not limit you to one WhatsApp number: a workspace can connect several numbers on any plan, within a per-workspace connection cap. Meta's message charges are separate and paid by you to Meta, not to us.",
+  },
+  {
+    question: "Can I connect more than one WhatsApp number?",
+    answer:
+      "Yes. A workspace can connect several WhatsApp numbers on any plan, and each number is a separate inbox with its own credentials and conversation history. Conversations stay with the number that received them, templates follow the WhatsApp Business account that owns them, and you can switch between numbers in the inbox. Connections are capped per workspace; talk to us if you need a higher allowance.",
   },
   {
     question: "What happens when my plan ends?",

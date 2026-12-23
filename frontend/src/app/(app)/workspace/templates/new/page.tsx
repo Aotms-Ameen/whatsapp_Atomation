@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,18 @@ const nav = getNavItem("/workspace/templates");
 
 export const metadata: Metadata = { title: "New template" };
 
-export default function NewTemplatePage() {
+type Search = { accountId?: string | string[] };
+
+/**
+ * The accountId (when the list links here with one) names the number whose
+ * WABA receives the draft. Reading searchParams is a promise, so the form is
+ * wrapped in Suspense like the inbox's linked thread.
+ */
+export default function NewTemplatePage({
+  searchParams,
+}: {
+  searchParams: Promise<Search>;
+}) {
   return (
     <div className="space-y-6">
       <PageHeader
@@ -28,7 +40,26 @@ export default function NewTemplatePage() {
         title="New template"
       />
 
-      <TemplateBuilder />
+      <Suspense fallback={<BuilderFallback />}>
+        <ScopedBuilder searchParams={searchParams} />
+      </Suspense>
     </div>
+  );
+}
+
+async function ScopedBuilder({
+  searchParams,
+}: {
+  searchParams: Promise<Search>;
+}) {
+  const { accountId } = await searchParams;
+  const initialAccountId = Array.isArray(accountId) ? accountId[0] : accountId;
+
+  return <TemplateBuilder accountId={initialAccountId} />;
+}
+
+function BuilderFallback() {
+  return (
+    <div className="grid h-64 place-items-center rounded-xl border border-border bg-card" />
   );
 }

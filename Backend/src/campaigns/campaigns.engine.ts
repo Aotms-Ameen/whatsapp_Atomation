@@ -17,6 +17,7 @@ const BATCH = 10;
 const SEND_SELECT = {
   id: true,
   phoneNumberId: true,
+  businessAccountId: true,
   graphVersion: true,
   accessTokenCipher: true,
 } satisfies Prisma.WhatsAppAccountSelect;

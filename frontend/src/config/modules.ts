@@ -49,7 +49,7 @@ export const ROLE_TITLES: Record<ConfigurableRole, string> = {
 /** What each role is for, in the words the permissions screen uses. */
 export const ROLE_SUMMARIES: Record<ConfigurableRole, string> = {
   ADMIN:
-    "Runs the product day to day. Everything except the WhatsApp number itself, which stays with you.",
+    "Runs the product day to day. Everything except the WhatsApp connections themselves, which stay with you.",
   MANAGER:
     "Campaigns, contacts and analytics, plus the right to hand conversations to employees.",
   AGENT: "Answers conversations and leaves notes. Sees only their own queue.",

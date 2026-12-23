@@ -26,6 +26,8 @@ export interface TemplateButton {
  */
 export interface TemplateFacts {
   id: string;
+  /** The WhatsApp Business account this template belongs to; null on legacy rows. */
+  businessAccountId: string | null;
   metaId: string | null;
   name: string;
   language: string;
@@ -49,6 +51,8 @@ export interface TemplateFacts {
  */
 export interface TemplateListPayload {
   connected: boolean;
+  /** The WABA this list was scoped to; null when no number is connected. */
+  businessAccountId: string | null;
   templates: TemplateFacts[];
   syncedAt: string | null;
   stale: boolean;
@@ -60,6 +64,8 @@ export interface TemplateDraft {
   name: string;
   category: TemplateCategory;
   language: string;
+  /** The number whose WABA and token receive this draft; omitted means the default. */
+  accountId?: string;
   parameterFormat: ParameterFormat;
   /** Omitted means a text header; the API still defaults to TEXT. */
   headerFormat?: HeaderFormat;
@@ -73,9 +79,19 @@ export interface TemplateDraft {
   examples?: Record<string, string>;
 }
 
-export function fetchTemplates(refresh = false): Promise<TemplateListPayload> {
+export function fetchTemplates(
+  refresh = false,
+  accountId?: string | null,
+): Promise<TemplateListPayload> {
+  const params = new URLSearchParams();
+
+  if (refresh) params.set("refresh", "1");
+  if (accountId?.trim()) params.set("accountId", accountId.trim());
+
+  const query = params.toString();
+
   return request<TemplateListPayload>(
-    `/v1/templates${refresh ? "?refresh=1" : ""}`,
+    `/v1/templates${query ? `?${query}` : ""}`,
     { method: "GET" },
   );
 }
@@ -152,11 +168,19 @@ export function fetchTemplateAnalytics(
  * Turns Meta's per-template insights on for the whole account. Irreversible on
  * Meta's side, so the screen asks before calling it.
  */
-export function enableTemplateInsights(): Promise<{
+export function enableTemplateInsights(accountId?: string | null): Promise<{
   enabled: boolean;
   enabledAt: string;
 }> {
-  return request("/v1/templates/insights", { method: "POST" });
+  const params = new URLSearchParams();
+
+  if (accountId?.trim()) params.set("accountId", accountId.trim());
+
+  const query = params.toString();
+
+  return request(`/v1/templates/insights${query ? `?${query}` : ""}`, {
+    method: "POST",
+  });
 }
 
 /**
@@ -175,7 +199,10 @@ export function createTemplate(draft: TemplateDraft): Promise<TemplateFacts> {
  * fixed fields: a template is keyed on the first two and cannot switch the
  * third after creation, so they are absent from the payload by construction.
  */
-export type TemplateUpdate = Omit<TemplateDraft, "name" | "language">;
+export type TemplateUpdate = Omit<
+  TemplateDraft,
+  "name" | "language" | "accountId"
+>;
 
 /**
  * Edits a template at Meta. Components are replaced wholesale, so the whole
@@ -224,12 +251,14 @@ export interface UploadedTemplateMedia {
 export function uploadTemplateMedia(
   file: File,
   name?: string,
+  accountId?: string | null,
 ): Promise<UploadedTemplateMedia> {
   const form = new FormData();
 
   form.append("file", file);
 
   if (name?.trim()) form.append("name", name.trim());
+  if (accountId?.trim()) form.append("accountId", accountId.trim());
 
   return upload<UploadedTemplateMedia>("/v1/templates/media", form);
 }

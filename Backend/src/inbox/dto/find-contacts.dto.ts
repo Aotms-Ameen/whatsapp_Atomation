@@ -13,6 +13,16 @@ export class FindContactsDto {
   @MaxLength(120)
   search?: string;
 
+  /**
+   * The number whose threads the address book marks as already started.
+   * Absent means the workspace default, which is what a single-number
+   * workspace has always asked for.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  accountId?: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

@@ -55,6 +55,7 @@ function fake() {
   const accountUpdates: { where: { id: string }; data: Record<string, unknown> }[] =
     [];
   const lookedUp: unknown[] = [];
+  const templateUpdates: unknown[] = [];
 
   const prisma = {
     whatsAppAccount: {
@@ -67,7 +68,12 @@ function fake() {
         return account;
       },
     },
-    messageTemplate: { updateMany: async () => ({ count: 0 }) },
+    messageTemplate: {
+      updateMany: async (args: { where: unknown }) => {
+        templateUpdates.push(args.where);
+        return { count: 0 };
+      },
+    },
   } as unknown as PrismaService;
 
   const config = {
@@ -92,7 +98,7 @@ function fake() {
     { begin: async () => undefined } as unknown as CoexistenceStarter,
   );
 
-  return { webhook, accountUpdates, lookedUp };
+  return { webhook, accountUpdates, lookedUp, templateUpdates };
 }
 
 test("the customer's account is found even though the entry names the partner", async () => {
@@ -163,4 +169,38 @@ test("an unknown event on an account we cannot name writes nothing", async () =>
   );
 
   assert.equal(accountUpdates.length, 0);
+});
+
+test("a template status verdict is written to the WABA the delivery names", async () => {
+  const { webhook, templateUpdates } = fake();
+
+  await webhook.delivery(
+    ...signed({
+      object: "whatsapp_business_account",
+      entry: [
+        {
+          id: account.businessAccountId,
+          time: 1739212624,
+          changes: [
+            {
+              field: "message_template_status_update",
+              value: {
+                event: "APPROVED",
+                message_template_id: "meta-9",
+                message_template_name: "welcome",
+                message_template_language: "en_US",
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  );
+
+  assert.equal(templateUpdates.length, 1);
+  assert.deepEqual(templateUpdates[0], {
+    workspaceId: "ws-1",
+    businessAccountId: account.businessAccountId,
+    metaId: "meta-9",
+  });
 });

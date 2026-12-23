@@ -71,6 +71,26 @@ test("an agent can be pointed at an Instagram account", async () => {
   assert.equal(created[0]?.data.channelAccountId, "acct-ig");
 });
 
+test("an agent can be pointed at a second WhatsApp number", async () => {
+  const { service, created } = build({
+    account: {
+      id: "acct-wa-2",
+      whatsapp: { status: "CONNECTED" },
+      instagram: null,
+    },
+  });
+
+  const { agent } = await service.create(CLAIMS, {
+    name: "Branch orders",
+    channelAccountId: "acct-wa-2",
+  });
+
+  // The picker's choice is the number the agent answers on, not the workspace
+  // default: auto-reply routing filters agents by this id.
+  assert.equal(agent.channelAccountId, "acct-wa-2");
+  assert.equal(created[0]?.data.channelAccountId, "acct-wa-2");
+});
+
 test("an account belonging to another workspace is refused, not created", async () => {
   const { service, created } = build({ account: null });
 

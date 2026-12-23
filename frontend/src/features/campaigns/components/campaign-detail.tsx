@@ -51,6 +51,7 @@ import {
   type RecipientImportReport,
 } from "../api";
 import { normalisePhone, type DraftRecipient } from "../recipients";
+import { campaignSenderSummary } from "../sender";
 import { CampaignForm } from "./campaign-form";
 import { RecipientEditor } from "./recipient-editor";
 import { StatusPill } from "./status-pill";
@@ -363,6 +364,7 @@ export function CampaignDetail({ id }: { id: string }) {
     campaign.counts.total === 0
       ? 0
       : Math.min(100, Math.round((settled / campaign.counts.total) * 100));
+  const sender = campaignSenderSummary(campaign);
 
   const editable = campaign.status === "DRAFT" || campaign.status === "SCHEDULED";
 
@@ -558,6 +560,10 @@ export function CampaignDetail({ id }: { id: string }) {
               : "Audience: everyone"}
         </span>
         <span className="text-[12.5px] text-muted-foreground">
+          · Sending from {sender.title}
+          {sender.detail ? ` — ${sender.detail}` : ""}
+        </span>
+        <span className="text-[12.5px] text-muted-foreground">
           · {whenOf(campaign)}
         </span>
       </div>
@@ -632,8 +638,10 @@ export function CampaignDetail({ id }: { id: string }) {
             Close
           </Button>
           <p className="w-full text-[11.5px] leading-relaxed text-muted-foreground">
-            A test is one real message with these values filled from the
-            recipient. It is not part of the audience and is not counted.
+            A test is one real message sent from{" "}
+            {campaign.sender ? sender.title : "the campaign's number"}, with
+            these values filled from the recipient. It is not part of the
+            audience and is not counted.
           </p>
         </form>
       ) : null}

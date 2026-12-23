@@ -40,6 +40,12 @@ import { fetchTemplates, type TemplateFacts } from "@/features/templates/api";
 import { useOnboardingProgress } from "@/hooks/use-onboarding-progress";
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import { cn } from "@/lib/utils";
+import {
+  connectedHeadline,
+  connectionHeroCopy,
+  connectionStatusLabel,
+  connectionWebhookCopy,
+} from "@/lib/workspace/connection-summary";
 import { AnalyticsSectionsSkeleton } from "./overview-analytics-sections";
 import { money } from "./spend-card";
 
@@ -105,7 +111,7 @@ export function AutomationTimelineOverview({
     if (!el || analyticsVisible) return;
 
     if (typeof IntersectionObserver === "undefined") {
-      setAnalyticsVisible(true);
+      queueMicrotask(() => setAnalyticsVisible(true));
       return;
     }
 
@@ -307,14 +313,12 @@ export function AutomationTimelineOverview({
 
   const businessSub = whatsapp.number?.display || userEmail;
 
-  const statusText =
-    whatsapp.state === "live"
-      ? "WhatsApp Live"
-      : whatsapp.state === "pending"
-        ? "Awaiting Meta Webhook"
-        : whatsapp.state === "error"
-          ? "Needs Attention"
-          : "Not Connected";
+  const heroContext =
+    whatsapp.count > 1
+      ? `${connectedHeadline(whatsapp)} · Default: ${businessLabel}`
+      : whatsapp.count === 1
+        ? `${connectedHeadline(whatsapp)} · ${businessLabel} · ${businessSub}`
+        : connectedHeadline(whatsapp);
 
   const syncedClock = overview?.syncedAt
     ? new Date(overview.syncedAt).toLocaleTimeString(undefined, {
@@ -390,11 +394,11 @@ export function AutomationTimelineOverview({
                         : "bg-amber-400",
                   )}
                 />
-                {statusText}
+                {connectionStatusLabel(whatsapp)}
               </span>
 
               <span className="text-[12px] text-white/60">
-                {businessLabel} · {businessSub}
+                {heroContext}
               </span>
             </div>
 
@@ -403,9 +407,7 @@ export function AutomationTimelineOverview({
                 WhatsApp Automation Command Center
               </h2>
               <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-white/65">
-                {whatsapp.state === "live"
-                  ? "Your WhatsApp Business Cloud API is connected and streaming live delivery, replies, and Meta billing."
-                  : "Connect or verify your WhatsApp Business API to unlock live delivery curves, instant AI replies, and automated lead follow-ups."}
+                {connectionHeroCopy(whatsapp)}
               </p>
             </div>
 
@@ -609,7 +611,11 @@ export function AutomationTimelineOverview({
                       : "bg-slate-100 text-slate-500",
                   )}
                 >
-                  {whatsapp.state === "live" ? "Live" : "Idle"}
+                  {whatsapp.state === "live"
+                    ? whatsapp.count > 1
+                      ? `${whatsapp.liveCount}/${whatsapp.count} live`
+                      : "Live"
+                    : "Idle"}
                 </span>
               </div>
               <ArrowUpRight className="size-4 text-slate-400 transition group-hover:text-slate-900" />
@@ -619,9 +625,7 @@ export function AutomationTimelineOverview({
               <WebhookPulseSvg live={whatsapp.state === "live"} />
             </div>
             <p className="mt-2 text-[11.5px] text-slate-500">
-              {whatsapp.state === "live"
-                ? "Receiving Meta webhook events normally."
-                : "Configure your Meta webhook to stream real-time events."}
+              {connectionWebhookCopy(whatsapp)}
             </p>
           </Link>
 
@@ -851,7 +855,7 @@ function PrimaryGlassCurve({
             No Meta traffic recorded in this window yet
           </p>
           <p className="mt-0.5 text-[12px] text-slate-500">
-            Once your WhatsApp number sends or receives messages, your live curve appears here.
+            Once any connected WhatsApp number sends or receives messages, your live curve appears here.
           </p>
         </div>
         <button

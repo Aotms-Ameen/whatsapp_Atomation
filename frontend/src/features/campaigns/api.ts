@@ -51,10 +51,23 @@ export interface CampaignInsights {
   FAILED: number;
 }
 
+export interface CampaignSender {
+  id: string;
+  label: string | null;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  /** `null` when the pinned row was removed from the workspace. */
+  status: string | null;
+}
+
 export interface Campaign {
   id: string;
   name: string;
   status: CampaignStatus;
+  /** The pinned number; `null` while an unpinned draft waits for its first send. */
+  whatsappAccountId: string | null;
+  /** The number it sends from, or `null` when no number is connected. */
+  sender: CampaignSender | null;
   template: { id: string; name: string; language: string; category: string };
   audienceSource: AudienceSource;
   audienceTags: string[];
@@ -75,6 +88,8 @@ export interface CampaignOptions {
     name: string;
     language: string;
     category: string;
+    /** Templates belong to one WABA; the form filters by the sender's. */
+    businessAccountId: string | null;
     shape: TemplateShape;
   }[];
   tags: string[];
@@ -131,6 +146,8 @@ export interface RecipientImportReport {
 export interface CampaignDraft {
   name: string;
   templateId: string;
+  /** The number to send from. Omitted to keep an existing pin untouched. */
+  whatsappAccountId?: string;
   audienceSource: AudienceSource;
   audienceTags: string[];
   /** Sent with the campaign when the audience is a list. */

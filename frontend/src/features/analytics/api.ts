@@ -50,9 +50,20 @@ export interface AnalyticsOverview {
   warning?: string;
 }
 
-export function fetchOverview(refresh = false): Promise<AnalyticsOverview> {
+export function fetchOverview(
+  refresh = false,
+  accountId?: string | null,
+): Promise<AnalyticsOverview> {
+  const query = new URLSearchParams();
+
+  if (refresh) query.set("refresh", "1");
+  const wanted = accountId?.trim();
+  if (wanted) query.set("accountId", wanted);
+
+  const suffix = query.toString();
+
   return request<AnalyticsOverview>(
-    `/v1/analytics/overview${refresh ? "?refresh=1" : ""}`,
+    `/v1/analytics/overview${suffix ? `?${suffix}` : ""}`,
     { method: "GET" },
   );
 }
@@ -165,12 +176,16 @@ export function fetchReport(params: {
   from?: string;
   to?: string;
   category?: string;
+  /** Scopes the stored figures to this number's WABA; omitted = workspace. */
+  accountId?: string | null;
 }): Promise<AnalyticsReport> {
   const query = new URLSearchParams();
 
   if (params.from) query.set("from", params.from);
   if (params.to) query.set("to", params.to);
   if (params.category) query.set("category", params.category);
+  const wanted = params.accountId?.trim();
+  if (wanted) query.set("accountId", wanted);
 
   const suffix = query.toString();
 
@@ -180,7 +195,15 @@ export function fetchReport(params: {
   );
 }
 
-/** Asks the server to pull Meta's figures again. Can take a few seconds. */
-export function syncAnalytics(): Promise<SyncOutcome> {
-  return request<SyncOutcome>("/v1/analytics/sync", { method: "POST" });
+/**
+ * Asks the server to pull Meta's figures again for one number (or the
+ * workspace default when none is named). Can take a few seconds.
+ */
+export function syncAnalytics(accountId?: string | null): Promise<SyncOutcome> {
+  const wanted = accountId?.trim();
+  const suffix = wanted ? `?accountId=${encodeURIComponent(wanted)}` : "";
+
+  return request<SyncOutcome>(`/v1/analytics/sync${suffix}`, {
+    method: "POST",
+  });
 }

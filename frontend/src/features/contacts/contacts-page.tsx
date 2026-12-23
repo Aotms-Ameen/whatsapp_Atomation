@@ -348,7 +348,7 @@ export function ContactsPage() {
     : "Loading…";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       <PageHeader
         actions={
           <div className="flex flex-wrap items-center gap-2" data-tour="address-actions">
@@ -357,7 +357,7 @@ export function ContactsPage() {
               onClick={handleExport}
               title="Export the contacts currently shown as a CSV file"
               type="button"
-              className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
+              className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
             >
               <Download className="size-3.5" />
               Export
@@ -367,7 +367,7 @@ export function ContactsPage() {
                 <button
                   onClick={() => setImportOpen(true)}
                   type="button"
-                  className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-[#3b69c7] active:scale-95"
+                  className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-[#3b69c7] active:scale-95"
                 >
                   <FileSpreadsheet className="size-3.5" />
                   Import CSV
@@ -375,7 +375,7 @@ export function ContactsPage() {
                 <button
                   onClick={() => setForm({ mode: "add" })}
                   type="button"
-                  className="dash-glass-btn-orange inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
+                  className="dash-glass-btn-orange inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-[12px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
                 >
                   <Plus className="size-3.5" />
                   Add contact
@@ -386,7 +386,7 @@ export function ContactsPage() {
               onClick={() => setGuideOpen(true)}
               title="Show address book tips"
               type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
             >
               <HelpCircle className="size-3.5" />
               Guide
@@ -420,10 +420,10 @@ export function ContactsPage() {
       {loading && contacts === null ? (
         <div
           aria-hidden="true"
-          className="dash-glass-card flex h-[540px] overflow-hidden rounded-[1.5rem]"
+          className="dash-glass-card flex h-[calc(100dvh-15rem)] min-h-[420px] max-h-[640px] overflow-hidden rounded-2xl"
         >
-          <div className="w-full space-y-3 border-r border-slate-200/80 p-4 lg:w-[360px] lg:shrink-0">
-            <div className="h-10 animate-pulse rounded-full bg-slate-100" />
+          <div className="w-full space-y-3 border-r border-slate-200/80 p-3.5 lg:w-[310px] lg:shrink-0 xl:w-[340px]">
+            <div className="h-9 animate-pulse rounded-lg bg-slate-100" />
             <div className="flex gap-2">
               <div className="h-6 w-14 animate-pulse rounded-full bg-slate-100" />
               <div className="h-6 w-20 animate-pulse rounded-full bg-slate-100" />
@@ -469,25 +469,25 @@ export function ContactsPage() {
           title="Your address book is empty"
         />
       ) : (
-        <div className="dash-glass-card overflow-hidden rounded-[1.5rem]">
-          <div className="flex h-[calc(100dvh-13rem)] min-h-[540px] lg:h-[calc(100vh-14rem)] lg:max-h-[860px] lg:min-h-[560px]">
+        <div className="dash-glass-card overflow-hidden rounded-2xl">
+          <div className="flex h-[calc(100dvh-15rem)] min-h-[420px] max-h-[660px]">
             {/* Directory pane */}
             <section
               aria-label="Contact directory"
               className={cn(
-                "min-h-0 min-w-0 flex-col border-slate-200/80 bg-white lg:flex lg:w-[350px] lg:shrink-0 lg:border-r xl:w-[390px]",
+                "min-h-0 min-w-0 flex-col border-slate-200/80 bg-white lg:flex lg:w-[310px] lg:shrink-0 lg:border-r xl:w-[340px]",
                 selected ? "hidden lg:flex" : "flex",
               )}
             >
-              <div className="shrink-0 space-y-2.5 border-b border-slate-200/80 bg-white/90 p-3.5 backdrop-blur-md">
+              <div className="shrink-0 space-y-2 border-b border-slate-200/80 bg-white/90 p-3 backdrop-blur-md">
                 <div className="relative" data-tour="address-search">
                   <Search
                     aria-hidden="true"
-                    className="pointer-events-none absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-slate-400"
+                    className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-400"
                   />
                   <input
                     aria-label="Search contacts"
-                    className="h-10 w-full rounded-full border border-slate-200/85 bg-slate-50/80 pr-9 pl-9.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-[#3b69c7]/60 focus:bg-white focus:ring-[3px] focus:ring-[#3b69c7]/12 focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-slate-200/85 bg-slate-50/80 pr-8 pl-9 text-[12.5px] text-slate-900 placeholder:text-slate-400 focus:border-[#3b69c7]/60 focus:bg-white focus:ring-[3px] focus:ring-[#3b69c7]/12 focus:outline-none"
                     onChange={(event) => handleSearchChange(event.target.value)}
                     placeholder="Search name, number, email or label…"
                     type="text"
@@ -933,10 +933,10 @@ function ContactInspector({
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Link
               href={`/workspace/inbox?contactId=${encodeURIComponent(contact.id)}`}
-              className="col-span-2 inline-flex h-9.5 items-center justify-center gap-2 rounded-full bg-linear-to-b from-[#4a7cde] to-[#3662c2] px-4 text-[12.5px] font-semibold text-white shadow-xs transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95 sm:col-span-1"
+              className="col-span-2 inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg bg-linear-to-b from-[#4a7cde] to-[#3662c2] px-3.5 text-[12px] font-semibold text-white shadow-xs transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95 sm:col-span-1"
             >
               <Inbox className="size-3.5" />
               Open in Inbox
@@ -946,7 +946,7 @@ function ContactInspector({
               href={`https://wa.me/${phoneDigits}`}
               rel="noreferrer"
               target="_blank"
-              className="dash-glass-btn inline-flex h-9.5 items-center justify-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
+              className="dash-glass-btn inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[12px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
             >
               <WhatsApp className="size-3.5" />
               WhatsApp
@@ -954,7 +954,7 @@ function ContactInspector({
             <a
               aria-label={`Call ${name}`}
               href={`tel:+${phoneDigits}`}
-              className="dash-glass-btn inline-flex h-9.5 items-center justify-center gap-2 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
+              className="dash-glass-btn inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[12px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-slate-950 active:scale-95"
             >
               <Phone className="size-3.5" />
               Call
@@ -1054,33 +1054,38 @@ function DirectoryOverview({
   ];
 
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-5 p-6 text-center">
+    <div className="aurora-sidebar-shell relative flex h-full flex-col items-center justify-center gap-5 overflow-hidden p-6 text-center text-white">
       <span
         aria-hidden="true"
-        className="grid size-13 place-items-center rounded-2xl bg-linear-to-br from-[#4a7cde] to-[#3662c2] text-white shadow-sm"
+        className="grid size-13 place-items-center rounded-2xl bg-white/15 text-white ring-1 ring-white/30 backdrop-blur-md shadow-sm"
       >
         <BookUser className="size-5.5" />
       </span>
       <div className="max-w-sm space-y-1.5">
-        <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-slate-900">
+        <h2 className="text-[18px] font-semibold tracking-[-0.015em] text-white">
           Pick a contact to open their card
         </h2>
-        <p className="text-[12.5px] leading-relaxed text-slate-500">
+        <p className="text-[12.5px] leading-relaxed text-blue-100/85">
           Choose someone from the directory to see their number, email, labels and
           quick ways to reach them — or check the address book at a glance.
         </p>
       </div>
 
       <div className="grid w-full max-w-sm grid-cols-3 gap-2.5">
-        {tiles.map((tile) => (
+        {tiles.map((tile, idx) => (
           <div
-            className="dash-glass-card rounded-2xl px-2 py-3.5"
+            className="rounded-xl border border-white/20 bg-white/12 px-2 py-3.5 backdrop-blur-md transition hover:bg-white/18"
             key={tile.label}
           >
-            <p className="font-mono text-[21px] font-bold text-slate-900 tabular-nums">
+            <p
+              className={cn(
+                "font-mono text-[21px] font-bold tabular-nums",
+                idx === 2 ? "text-[#fed7aa]" : "text-white",
+              )}
+            >
               {tile.value}
             </p>
-            <p className="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
+            <p className="mt-0.5 text-[10px] font-semibold tracking-[0.12em] text-blue-100/75 uppercase">
               {tile.label}
             </p>
           </div>
@@ -1092,7 +1097,7 @@ function DirectoryOverview({
           <button
             onClick={onAdd}
             type="button"
-            className="dash-glass-btn-orange inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-semibold transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-linear-to-r from-[#fed7aa] via-[#fdba74] to-[#fb923c] px-4 text-[12px] font-semibold text-slate-950 shadow-[0_6px_16px_-6px_rgba(251,146,60,0.65)] transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
           >
             <Plus className="size-3.5" />
             Add contact
@@ -1100,7 +1105,7 @@ function DirectoryOverview({
           <button
             onClick={onImport}
             type="button"
-            className="dash-glass-btn inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12.5px] font-medium text-slate-700 transition hover:-translate-y-0.5 hover:text-[#3b69c7] active:scale-95"
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-white/15 px-4 text-[12px] font-medium text-white ring-1 ring-white/25 backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/25 active:scale-95"
           >
             <FileSpreadsheet className="size-3.5" />
             Import CSV
@@ -1108,8 +1113,8 @@ function DirectoryOverview({
         </div>
       ) : null}
 
-      <p className="text-[11px] text-slate-400">
-        New here? Open <span className="font-medium text-slate-700">Guide</span> for a
+      <p className="text-[11px] text-blue-100/70">
+        New here? Open <span className="font-semibold text-white">Guide</span> for a
         quick tour.
       </p>
     </div>

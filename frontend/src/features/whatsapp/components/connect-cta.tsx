@@ -6,6 +6,7 @@ import { CircleCheck, PlugZap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/components/workspace/access-provider";
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
+import { connectionTooltip } from "@/lib/workspace/connection-summary";
 
 /**
  * The Overview masthead action.
@@ -27,11 +28,14 @@ export function ConnectCta() {
   const { role } = useAccess();
 
   if (status.state === "live") {
+    const tooltip = connectionTooltip(status);
+
     return (
       <Button asChild variant="outline">
         <Link
-          aria-label="WhatsApp is connected — open connection settings"
+          aria-label={`${tooltip} — open connection settings`}
           href="/workspace/whatsapp"
+          title={tooltip}
         >
           <CircleCheck aria-hidden="true" className="text-lime" />
           Connected

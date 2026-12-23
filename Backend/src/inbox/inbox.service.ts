@@ -25,6 +25,7 @@ import type { SendReactionDto } from "./dto/send-reaction.dto";
 import type { SendTemplateDto } from "./dto/send-template.dto";
 import type { SendTextDto } from "./dto/send-text.dto";
 import type { StartConversationDto } from "./dto/start-conversation.dto";
+import type { SummaryQueryDto } from "./dto/summary-query.dto";
 import type { UpdateConversationDto } from "./dto/update-conversation.dto";
 import { afterAnchor, pageAnchor, pageCursor } from "./inbox.page";
 import {
@@ -62,6 +63,7 @@ const SEND_ACCOUNT_SELECT = {
   whatsapp: {
     select: {
       phoneNumberId: true,
+      businessAccountId: true,
       graphVersion: true,
       accessTokenCipher: true,
       status: true,
@@ -83,6 +85,25 @@ export interface ChannelView {
 
 export interface SummaryPayload {
   channel: ChannelView | null;
+  counts: { open: number; pending: number; closed: number; total: number };
+  unread: number;
+}
+
+/** One live number as the inbox switcher needs it: safe facts plus its counters. */
+export interface InboxNumberView {
+  /** The channel account id; the same value a conversation's `accountId` holds. */
+  id: string;
+  /** Alias of `id`, named for the query parameter it is handed back as. */
+  accountId: string;
+  phoneNumberId: string;
+  label: string | null;
+  isDefault: boolean;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  status: string;
+  source: string;
+  /** Meta's GET handshake landed, so deliveries are being accepted. */
+  live: boolean;
   counts: { open: number; pending: number; closed: number; total: number };
   unread: number;
 }
@@ -110,7 +131,7 @@ export interface DirectoryContactView {
   phone: string;
   email: string;
   tags: string[];
-  /** The thread this contact already has on the default number, if any. */
+  /** The thread this contact already has on the scoped number, if any. */
   conversationId: string | null;
 }
 
@@ -155,11 +176,12 @@ export class InboxService {
     }
 
     if (query.accountId) {
-      if (!isUuid(query.accountId)) {
-        throw new BadRequestException("Unknown number filter.");
-      }
+      // A number named as a filter must be this workspace's: a foreign id is
+      // answered 404 like a missing one, never an empty page that implies the
+      // number exists elsewhere but has no threads.
+      const account = await this.namedNumber(workspaceId, query.accountId, { id: true });
 
-      where.accountId = query.accountId;
+      where.accountId = account.id;
     }
 
     const assignee = query.assignee?.trim();
@@ -234,25 +256,43 @@ export class InboxService {
     };
   }
 
-  async summary(claims: AuthClaims): Promise<SummaryPayload> {
+  async summary(
+    claims: AuthClaims,
+    query: SummaryQueryDto = {},
+  ): Promise<SummaryPayload> {
     const { workspaceId, userId, role } = await this.workspaces.primaryFor(
       claims,
     );
+
+    const requested = query.accountId;
+
+    if (requested !== undefined && !isUuid(requested)) {
+      throw new BadRequestException("Unknown number filter.");
+    }
 
     // The counters describe the queue the caller can open, so an Agent's badge
     // counts only their own and unclaimed threads — the same rule as `list`.
     const scope: Prisma.ConversationWhereInput = { workspaceId };
 
+    if (requested) scope.accountId = requested;
     if (role === "AGENT") scope.AND = [agentQueue(userId)];
 
     const [account, grouped, totals] = await Promise.all([
-      defaultAccount(this.prisma, workspaceId, {
-        phoneNumberId: true,
-        displayPhoneNumber: true,
-        verifiedName: true,
-        source: true,
-        webhookVerifiedAt: true,
-      }),
+      requested
+        ? this.namedNumber(workspaceId, requested, {
+            phoneNumberId: true,
+            displayPhoneNumber: true,
+            verifiedName: true,
+            source: true,
+            webhookVerifiedAt: true,
+          })
+        : defaultAccount(this.prisma, workspaceId, {
+            phoneNumberId: true,
+            displayPhoneNumber: true,
+            verifiedName: true,
+            source: true,
+            webhookVerifiedAt: true,
+          }),
       this.prisma.conversation.groupBy({
         by: ["status"],
         where: scope,
@@ -293,6 +333,88 @@ export class InboxService {
     };
   }
 
+  /**
+   * Every live number with its inbox counters, for the queue's number
+   * switcher. One grouped query answers status and unread totals for all
+   * numbers together, so adding a number never adds a query per row.
+   */
+  async numbers(claims: AuthClaims): Promise<{
+    numbers: InboxNumberView[];
+    defaultAccountId: string | null;
+  }> {
+    const { workspaceId, userId, role } = await this.workspaces.primaryFor(claims);
+
+    const scope: Prisma.ConversationWhereInput = { workspaceId };
+
+    if (role === "AGENT") scope.AND = [agentQueue(userId)];
+
+    const [rows, grouped] = await Promise.all([
+      this.prisma.whatsAppAccount.findMany({
+        where: { workspaceId, status: { not: "DISCONNECTED" } },
+        orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          label: true,
+          isDefault: true,
+          phoneNumberId: true,
+          displayPhoneNumber: true,
+          verifiedName: true,
+          status: true,
+          source: true,
+          webhookVerifiedAt: true,
+        },
+      }),
+      this.prisma.conversation.groupBy({
+        by: ["accountId", "status"],
+        where: scope,
+        _count: { _all: true },
+        _sum: { unreadCount: true },
+      }),
+    ]);
+
+    const stats = new Map<string, NumberStats>();
+
+    for (const row of grouped) {
+      const bucket = stats.get(row.accountId) ?? emptyStats();
+      const count = row._count._all;
+
+      if (row.status === "OPEN") bucket.open += count;
+      else if (row.status === "PENDING") bucket.pending += count;
+      else if (row.status === "CLOSED") bucket.closed += count;
+
+      bucket.total += count;
+      bucket.unread += row._sum.unreadCount ?? 0;
+      stats.set(row.accountId, bucket);
+    }
+
+    return {
+      numbers: rows.map((row) => {
+        const bucket = stats.get(row.id) ?? emptyStats();
+
+        return {
+          id: row.id,
+          accountId: row.id,
+          phoneNumberId: row.phoneNumberId,
+          label: row.label,
+          isDefault: row.isDefault,
+          displayPhoneNumber: row.displayPhoneNumber,
+          verifiedName: row.verifiedName,
+          status: row.status,
+          source: row.source,
+          live: row.webhookVerifiedAt !== null,
+          counts: {
+            open: bucket.open,
+            pending: bucket.pending,
+            closed: bucket.closed,
+            total: bucket.total,
+          },
+          unread: bucket.unread,
+        };
+      }),
+      defaultAccountId: rows.find((row) => row.isDefault)?.id ?? null,
+    };
+  }
+
   async agents(claims: AuthClaims): Promise<{ agents: AgentView[] }> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
     const rows = await this.workspaces.members(workspaceId);
@@ -320,6 +442,18 @@ export class InboxService {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
     const term = query.search?.trim() ?? "";
     const take = Math.min(Math.max(query.take ?? 8, 1), 20);
+
+    // The selected number decides which threads mark a contact as started.
+    // Naming one requires a number of this workspace that is still connected;
+    // absent stays the default, exactly as before multiple numbers existed.
+    const account = query.accountId
+      ? await this.namedNumber(
+          workspaceId,
+          query.accountId,
+          { id: true, status: true },
+          { liveOnly: true },
+        )
+      : await defaultAccount(this.prisma, workspaceId, { id: true });
 
     const where: Prisma.ContactWhereInput = { workspaceId };
 
@@ -349,7 +483,6 @@ export class InboxService {
       },
     });
 
-    const account = await defaultAccount(this.prisma, workspaceId, { id: true });
     const conversationByContact = new Map<string, string>();
 
     if (account && rows.length > 0) {
@@ -381,16 +514,24 @@ export class InboxService {
   }
 
   /**
-   * Open the conversation with one contact on the default number, creating an
-   * empty thread when none exists yet. Nothing is sent here: the composer's
-   * template picker is what starts a conversation inside WhatsApp's rules.
+   * Open the conversation with one contact on the chosen number (the workspace
+   * default when none is named), creating an empty thread when none exists
+   * yet. Nothing is sent here: the composer's template picker is what starts a
+   * conversation inside WhatsApp's rules.
    */
   async startConversation(
     claims: AuthClaims,
     dto: StartConversationDto,
   ): Promise<{ conversation: ConversationView; created: boolean }> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
-    const account = await defaultAccount(this.prisma, workspaceId, { id: true });
+    const account = dto.accountId
+      ? await this.namedNumber(
+          workspaceId,
+          dto.accountId,
+          { id: true, status: true },
+          { liveOnly: true },
+        )
+      : await defaultAccount(this.prisma, workspaceId, { id: true });
 
     if (!account) {
       throw new ConflictException({
@@ -732,6 +873,7 @@ export class InboxService {
       select: {
         name: true,
         language: true,
+        businessAccountId: true,
         status: true,
         parameterFormat: true,
         components: true,
@@ -782,10 +924,25 @@ export class InboxService {
     }
 
     const built = buildMessage({ ...input, headerImage });
-    const { conversationId, waId, account } = await this.forTemplateSending(
+    const { conversationId, waId, account, wabaId } = await this.forTemplateSending(
       workspaceId,
       id,
     );
+
+    // A template lives in one WABA. Sending it from a number on another WABA is
+    // refused before Meta does, because Meta's own refusal names template ids
+    // rather than the number the agent picked.
+    if (
+      template.businessAccountId &&
+      wabaId &&
+      template.businessAccountId !== wabaId
+    ) {
+      throw new ConflictException({
+        code: "TEMPLATE_WRONG_WABA",
+        message:
+          "That template belongs to a different WhatsApp Business account than the number this chat uses.",
+      });
+    }
 
     return {
       message: await this.sender.template({
@@ -1018,6 +1175,50 @@ export class InboxService {
   }
 
   /**
+   * One number of this workspace named explicitly in a query or body.
+   *
+   * A malformed id is refused before it reaches Prisma (an invalid uuid would
+   * surface as P2023), and a missing or foreign row answers 404 exactly like
+   * any other missing row, so ids from another tenant cannot be probed.
+   *
+   * `liveOnly` refuses a disconnected row: its history stays readable, but a
+   * number whose credentials were erased cannot start a chat or mark contacts
+   * on its own threads.
+   */
+  private async namedNumber<S extends Prisma.WhatsAppAccountSelect>(
+    workspaceId: string,
+    accountId: string,
+    select: S,
+    options: { liveOnly?: boolean } = {},
+  ): Promise<Prisma.WhatsAppAccountGetPayload<{ select: S }>> {
+    if (!isUuid(accountId)) {
+      throw new BadRequestException("Unknown number filter.");
+    }
+
+    const row = await this.prisma.whatsAppAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select,
+    });
+
+    if (!row) {
+      throw new NotFoundException({
+        code: "NUMBER_MISSING",
+        message: "That WhatsApp number does not exist.",
+      });
+    }
+
+    if (options.liveOnly && (row as { status?: string }).status === "DISCONNECTED") {
+      throw new BadRequestException({
+        code: "NUMBER_DISCONNECTED",
+        message:
+          "That WhatsApp number is disconnected. Reconnect it before using it.",
+      });
+    }
+
+    return row;
+  }
+
+  /**
    * A conversation the caller may act on, plus the credentials and window
    * state a reply needs.
    */
@@ -1053,6 +1254,7 @@ export class InboxService {
     conversationId: string;
     waId: string;
     account: AccountCredentials;
+    wabaId: string | null;
   }> {
     return this.sendTarget(workspaceId, id);
   }
@@ -1064,6 +1266,8 @@ export class InboxService {
     conversationId: string;
     waId: string;
     account: AccountCredentials;
+    /** The WhatsApp Business account the conversation's number belongs to. */
+    wabaId: string | null;
     windowOpen: boolean;
   }> {
     const conversation = await this.prisma.conversation.findFirst({
@@ -1123,6 +1327,7 @@ export class InboxService {
         graphVersion: credentials.graphVersion,
         accessTokenCipher: credentials.accessTokenCipher,
       },
+      wabaId: account.whatsapp?.businessAccountId ?? null,
       windowOpen: windowOpen(conversation.lastInboundAt),
     };
   }
@@ -1178,6 +1383,18 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     value,
   );
+}
+
+interface NumberStats {
+  open: number;
+  pending: number;
+  closed: number;
+  total: number;
+  unread: number;
+}
+
+function emptyStats(): NumberStats {
+  return { open: 0, pending: 0, closed: 0, total: 0, unread: 0 };
 }
 
 /**

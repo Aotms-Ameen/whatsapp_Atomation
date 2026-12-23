@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { InboxSender } from "../inbox/inbox.sender";
 import { buildMessage, headerMediaProblem, shapeOf } from "../inbox/template-send";
 import { PrismaService } from "../prisma/prisma.service";
@@ -46,6 +46,19 @@ export class Deliverer {
     campaignId?: string;
   }): Promise<{ messageId: string }> {
     const { campaign, recipient, account } = input;
+
+    // A template lives in one WABA, so a send from a number on another WABA is
+    // refused before Meta does. Legacy rows carry no WABA and were validated
+    // against the workspace default when the campaign was saved.
+    const templateWaba = campaign.template.businessAccountId?.trim() || null;
+
+    if (templateWaba && templateWaba !== account.businessAccountId.trim()) {
+      throw new ConflictException({
+        code: "TEMPLATE_WRONG_WABA",
+        message:
+          "That template belongs to a different WhatsApp Business account than the number this campaign sends from.",
+      });
+    }
 
     const contact = await this.prisma.contact.findFirstOrThrow({
       where: { id: recipient.contactId, workspaceId: campaign.workspaceId },

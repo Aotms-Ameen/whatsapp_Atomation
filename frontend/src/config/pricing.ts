@@ -5,10 +5,11 @@ import type { PricingPlan } from "@/components/marketing/pricing";
  * separately. Every plan runs the same workspace (inbox, contacts, team,
  * WhatsApp connection); what changes is which modules a client can open.
  *
- * Every plan covers exactly one WhatsApp number, because a workspace holds a
- * single connection (`WhatsAppAccount.workspaceId` is unique). A client with
- * three numbers therefore runs three workspaces, each on its own plan — the
- * cards say so rather than leaving it to be discovered at onboarding.
+ * Plans do not cap the number of WhatsApp numbers: one workspace may connect
+ * several numbers on any plan, each with its own inbox. A configurable
+ * server-side cap (`WHATSAPP_MAX_NUMBERS_PER_WORKSPACE`) is a safety net rather
+ * than a per-plan allowance until real per-plan limits are agreed. The cards
+ * and FAQ say so rather than claiming one number per plan.
  *
  * Meta's own message charges are deliberately absent. Meta bills those to the
  * client's WhatsApp Business account on the client's own card, so no number
@@ -54,9 +55,9 @@ export const plans: PricingPlan[] = [
     yearlyTotal: "16188",
     yearlySaving: "1800",
     period: "month",
-    description: "One WhatsApp channel, run properly from day one.",
+    description: "WhatsApp automation, run properly from day one.",
     features: [
-      "WhatsApp for 1 number",
+      "WhatsApp connection included",
       "Login to One CRM",
       "350 Conversations per month",
       "No Templates included",

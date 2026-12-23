@@ -124,6 +124,15 @@ export const envSchema = z.object({
     .min(8)
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  /**
+   * Safety cap on connected WhatsApp numbers per workspace until per-plan
+   * limits are agreed (matches DEFAULT_MAX_NUMBERS_PER_WORKSPACE). Enforced
+   * server-side on both signup paths, never only by hiding UI.
+   */
+  WHATSAPP_MAX_NUMBERS_PER_WORKSPACE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().min(1).default(10),
+  ),
   CORS_ORIGINS: z.string().optional(),
   /**
    * The AOTMS CRM's API, including the `/api` suffix. AOTMS staff sign in here

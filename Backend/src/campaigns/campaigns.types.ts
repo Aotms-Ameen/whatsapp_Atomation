@@ -38,6 +38,11 @@ export const CAMPAIGN_SELECT = {
       name: true,
       language: true,
       category: true,
+      /**
+       * The template's WhatsApp Business account. Sends are validated against
+       * the sending number's WABA, so every campaign read carries it.
+       */
+      businessAccountId: true,
       components: true,
       parameterFormat: true,
       /** The sample behind a media header, minted into a link at send time. */
@@ -71,6 +76,7 @@ export type InsightBuckets = Partial<Record<MessageStatus, number>>;
 export interface SendAccount {
   id: string;
   phoneNumberId: string;
+  businessAccountId: string;
   graphVersion: string;
   accessTokenCipher: string;
 }

@@ -5,6 +5,8 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -19,16 +21,20 @@ import { defaultAccount } from "./default-account";
 import type { ConnectWhatsAppDto } from "./dto/connect-whatsapp.dto";
 import type { EmbeddedSignupDto } from "./dto/embedded-signup.dto";
 import type { CreateQrCodeDto, UpdateQrCodeDto } from "./dto/qr-code.dto";
+import type { RenameAccountDto } from "./dto/rename-account.dto";
+import { maxNumbersPerWorkspace } from "./number-limit";
 import {
   MetaGraph,
   MetaRequestError,
   MetaShapeError,
   MetaTransportError,
   type BusinessDetails,
+  type BusinessPhoneNumber,
   type BusinessProfileDetails,
   type PhoneNumberDetails,
   type QrCodeDetails,
 } from "./meta-graph";
+import { MetaRateLimitService } from "./meta-rate-limit";
 
 export type CheckKey =
   | "accessToken"
@@ -119,6 +125,9 @@ export interface CoexistenceSyncView {
 }
 
 export interface PublicAccount {
+  id: string;
+  /** Same value as `id`; the inbox and conversation APIs call it accountId. */
+  accountId: string;
   phoneNumberId: string;
   /** What the workspace calls this number; null means the screen shows digits. */
   label: string | null;
@@ -191,6 +200,10 @@ export interface ConnectionPayload {
 }
 
 export interface StatusNumber {
+  id: string;
+  accountId: string;
+  label: string | null;
+  isDefault: boolean;
   phoneNumberId: string;
   businessAccountId: string;
   /** Meta's pretty form, e.g. "+91 90000 12345". */
@@ -213,6 +226,42 @@ export interface StatusPayload {
    * without also asking for the whole connection. Null while there is none.
    */
   number: StatusNumber | null;
+  /** Every live number, for the aggregate sidebar dot and selectors. */
+  accounts: StatusNumber[];
+  /** How many live numbers the workspace holds. */
+  count: number;
+  /** How many of those are currently receiving. */
+  liveCount: number;
+}
+
+/** Safe public facts about one number — never a token, hint or verify secret. */
+export interface AccountSummary {
+  id: string;
+  accountId: string;
+  label: string | null;
+  isDefault: boolean;
+  phoneNumberId: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  businessAccountId: string;
+  businessName: string | null;
+  status: string;
+  source: string;
+  qualityRating: string | null;
+  tokenExpiresAt: string | null;
+  lastVerifiedAt: string | null;
+  lastEventAt: string | null;
+  /** The same proof `StatusNumber.receiving` carries: handshake or a delivery. */
+  receiving: boolean;
+  onBizApp: boolean;
+  sync: CoexistenceSyncView;
+  failureReason: string | null;
+}
+
+export interface AccountListPayload {
+  accounts: AccountSummary[];
+  count: number;
+  defaultAccountId: string | null;
 }
 
 /**
@@ -267,6 +316,27 @@ export interface QrCodeListPayload {
  * page can say "3 of 2,000" instead of inventing its own limit.
  */
 const QR_LIMIT = 2_000;
+
+/** `whatsapp_accounts.id` is a Postgres uuid; anything else would raise P2023. */
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** How long the number picker may sit open before the owner starts again. */
+const SELECTION_TTL_MS = 15 * 60_000;
+
+/**
+ * Sealed continuation state for a multi-number choice. Carries the already
+ * exchanged token so the spent single-use signup code is never replayed.
+ */
+interface SelectionPayload {
+  v: 1;
+  workspaceId: string;
+  wabaId: string;
+  version: string;
+  token: string;
+  numbers: string[];
+  exp: number;
+}
 
 /** The inputs, in the order the form asks for them. */
 const FORM_ORDER: CheckKey[] = [
@@ -367,9 +437,13 @@ const SYNC_SELECT = {
   lastVerifiedAt: true,
 } satisfies Prisma.WhatsAppAccountSelect;
 
+type SyncRow = Prisma.WhatsAppAccountGetPayload<{ select: typeof SYNC_SELECT }>;
+
 /** The subset the status path needs; a page load should not read secrets. */
 const STATUS_SELECT = {
   id: true,
+  label: true,
+  isDefault: true,
   phoneNumberId: true,
   businessAccountId: true,
   graphVersion: true,
@@ -395,10 +469,42 @@ const PROFILE_SELECT = {
   displayPhoneNumber: true,
   verifiedName: true,
   qualityRating: true,
+  status: true,
   accessTokenCipher: true,
 } satisfies Prisma.WhatsAppAccountSelect;
 
 type ProfileRow = Prisma.WhatsAppAccountGetPayload<{ select: typeof PROFILE_SELECT }>;
+
+/** The list route's selection: public facts only, no credential ciphers at all. */
+const LIST_SELECT = {
+  id: true,
+  label: true,
+  isDefault: true,
+  phoneNumberId: true,
+  businessAccountId: true,
+  graphVersion: true,
+  displayPhoneNumber: true,
+  verifiedName: true,
+  qualityRating: true,
+  businessName: true,
+  status: true,
+  source: true,
+  onBizApp: true,
+  stateSyncAt: true,
+  stateSyncRequestId: true,
+  historySyncAt: true,
+  historySyncRequestId: true,
+  historySyncDoneAt: true,
+  historySyncError: true,
+  lastVerifiedAt: true,
+  lastEventAt: true,
+  tokenExpiresAt: true,
+  failureReason: true,
+  webhookVerifiedAt: true,
+  createdAt: true,
+} satisfies Prisma.WhatsAppAccountSelect;
+
+type ListRow = Prisma.WhatsAppAccountGetPayload<{ select: typeof LIST_SELECT }>;
 
 /**
  * Which input a Meta rejection actually indicts. Separating these is the whole
@@ -435,6 +541,7 @@ export class WhatsAppService {
     private readonly box: SecretBox,
     private readonly config: ConfigService,
     private readonly coexistence: CoexistenceStarter,
+    @Optional() private readonly limits?: MetaRateLimitService,
   ) {
     this.callbackUrl = config.get<string>("WHATSAPP_WEBHOOK_PUBLIC_URL") ?? null;
     this.statusTtlMs = config.get<number>("WHATSAPP_STATUS_TTL_MS") ?? 300_000;
@@ -610,6 +717,7 @@ export class WhatsAppService {
     // passed, since rotating our own token behind the customer's back would
     // silently turn a working webhook into a 403 until they visit Meta again.
     const previous = await this.heldNumber(phoneId, workspaceId);
+    await this.assertCanAddNumber(workspaceId, previous);
 
     const verifyToken =
       (previous ? this.openOrNull(previous.verifyTokenCipher) : null) ??
@@ -720,24 +828,97 @@ export class WhatsAppService {
     }
 
     const { userId, workspaceId } = await this.workspaces.primaryFor(claims);
-    const version = this.graphVersion;
-    const token = await this.exchangeCode(app, input.code);
+    let version = this.graphVersion;
+
+    // A dialog that names the WABA lets an already-open breaker short-circuit
+    // before the single-use code is spent or any Graph node is called.
+    if (!input.selectionToken) this.assertNotRateLimited(input.wabaId);
+    this.assertNotRateLimited(input.phoneNumberId);
+
+    let token: string;
+    let wabaId: string;
+    let phoneNumberId = input.phoneNumberId;
+
+    if (input.selectionToken) {
+      // Meta's signup code is single-use, so the choice round-trip carries the
+      // already-exchanged credential in sealed form rather than replaying it.
+      const selection = this.openSelection(input.selectionToken, workspaceId);
+
+      token = selection.token;
+      wabaId = selection.wabaId;
+      version = selection.version;
+
+      if (!phoneNumberId) {
+        throw new BadRequestException(
+          "Choose which WhatsApp number to connect from the list Meta returned.",
+        );
+      }
+
+      if (!selection.numbers.includes(phoneNumberId)) {
+        throw new BadRequestException(
+          "That number is not part of the WhatsApp Business account you authorised. Pick one from the list.",
+        );
+      }
+    } else {
+      if (!input.code || !input.wabaId) {
+        throw new BadRequestException(
+          "The signup code and WhatsApp Business account are required.",
+        );
+      }
+
+      wabaId = input.wabaId;
+      token = await this.exchangeCode(app, input.code);
+    }
 
     // The dialog returns the number for every finish except a coexistence one,
     // which reports the account alone. A named number is proven by reading its
     // own node, so the WABA-level listing — the call Meta throttles with
     // #80008 — runs only when the number has to be discovered.
-    const phoneNumberId =
-      input.phoneNumberId ??
-      (await this.soleOwnedNumber(version, input.wabaId, token));
+    if (!phoneNumberId) {
+      this.assertNotRateLimited(wabaId);
 
+      const owned = await this.ownedNumbers(version, wabaId, token);
+
+      if (owned.length === 0) {
+        throw new BadRequestException(
+          "The account you authorised has no phone number in it. Add the number in the WhatsApp Business app and connect again.",
+        );
+      }
+
+      if (owned.length > 1) {
+        throw new ConflictException({
+          code: "NUMBER_CHOICE_REQUIRED",
+          message:
+            "The WhatsApp Business account you authorised has several numbers. Choose which one to connect.",
+          numbers: owned.map((number) => ({
+            phoneNumberId: number.id,
+            displayPhoneNumber: number.displayPhoneNumber,
+            verifiedName: number.verifiedName,
+          })),
+          selectionToken: this.sealSelection({
+            workspaceId,
+            wabaId,
+            version,
+            token,
+            numbers: owned.map((number) => number.id),
+          }),
+        });
+      }
+
+      phoneNumberId = owned[0].id;
+    }
+
+    this.assertNotRateLimited(phoneNumberId);
     const phone = await this.readPhone(version, phoneNumberId, token);
-    const businessName = await this.readBusinessName(version, input.wabaId, token);
+    this.assertNotRateLimited(wabaId);
+    const businessName = await this.readBusinessName(version, wabaId, token);
+
+    this.assertNotRateLimited(wabaId);
 
     try {
       await this.meta.ensureSubscribed({
         version,
-        businessAccountId: input.wabaId,
+        businessAccountId: wabaId,
         token,
         appId: app.appId,
       });
@@ -753,10 +934,11 @@ export class WhatsAppService {
     const verifiedAt = new Date();
 
     const previous = await this.heldNumber(phoneNumberId, workspaceId);
+    await this.assertCanAddNumber(workspaceId, previous);
 
     const values = {
       phoneNumberId,
-      businessAccountId: input.wabaId,
+      businessAccountId: wabaId,
       graphVersion: version,
       appId: app.appId,
       displayPhoneNumber: phone.display_phone_number ?? null,
@@ -839,23 +1021,17 @@ export class WhatsAppService {
   }
 
   /**
-   * The number for a dialog that named none.
-   *
-   * A coexistence finish reports only the business account — the number is
-   * already in use in the WhatsApp Business app, so Meta does not return its
-   * id. An account with one number therefore names it unambiguously; an
-   * account with several does not, and guessing would write the wrong number
-   * into the workspace and route every customer to it.
+   * Every number the authorised WABA owns, or a rate-limit/bad-gateway
+   * sentence. The list carries display facts, so a multi-number coexistence
+   * finish can show a picker without a second fan-out of Graph reads.
    */
-  private async soleOwnedNumber(
+  private async ownedNumbers(
     version: string,
     businessAccountId: string,
     token: string,
-  ): Promise<string> {
-    let owned: string[];
-
+  ): Promise<BusinessPhoneNumber[]> {
     try {
-      owned = await this.meta.listBusinessPhoneNumberIds({
+      return await this.meta.listBusinessPhoneNumbers({
         version,
         businessAccountId,
         token,
@@ -867,14 +1043,89 @@ export class WhatsAppService {
         `Meta would not list the authorised account's numbers: ${explain(error)}`,
       );
     }
+  }
 
-    if (owned.length === 1) return owned[0];
+  /**
+   * Seals the continuation state for a multi-number choice. The raw access
+   * token never leaves the server; the browser only carries ciphertext it
+   * cannot read or forge.
+   */
+  private sealSelection(input: {
+    workspaceId: string;
+    wabaId: string;
+    version: string;
+    token: string;
+    numbers: string[];
+  }): string {
+    const payload: SelectionPayload = {
+      v: 1,
+      ...input,
+      exp: Date.now() + SELECTION_TTL_MS,
+    };
 
-    throw new BadRequestException(
-      owned.length === 0
-        ? "The account you authorised has no phone number in it. Add the number in the WhatsApp Business app and connect again."
-        : "The account you authorised has several numbers, and Meta did not say which one you connected. Connect the number again from its own settings in the WhatsApp Business app.",
-    );
+    return this.box.seal(JSON.stringify(payload));
+  }
+
+  /**
+   * Opens a choice token and proves it belongs to this workspace and has not
+   * expired. Anything unreadable, tampered or foreign is refused the same way
+   * so a probe learns nothing about another tenant's token.
+   */
+  private openSelection(token: string, workspaceId: string): SelectionPayload {
+    let payload: SelectionPayload;
+
+    try {
+      payload = JSON.parse(this.box.open(token)) as SelectionPayload;
+    } catch {
+      throw selectionExpired();
+    }
+
+    if (
+      !payload ||
+      payload.v !== 1 ||
+      payload.workspaceId !== workspaceId ||
+      typeof payload.wabaId !== "string" ||
+      typeof payload.version !== "string" ||
+      typeof payload.token !== "string" ||
+      !Array.isArray(payload.numbers) ||
+      payload.numbers.some((id) => typeof id !== "string") ||
+      typeof payload.exp !== "number" ||
+      payload.exp <= Date.now()
+    ) {
+      throw selectionExpired();
+    }
+
+    return payload;
+  }
+
+  /**
+   * Refuses a call while the Graph node it targets is already cooling down
+   * from #80008. Keys are Graph node ids, so a throttled WABA never blocks a
+   * different WABA or a phone-number read, and a throttled phone never blocks
+   * its WABA.
+   */
+  private assertNotRateLimited(key: string | null | undefined): void {
+    if (!key || !this.limits) return;
+
+    const remaining = this.limits.remainingMs(key);
+    if (remaining > 0) throw throttled(remaining);
+  }
+
+  /** Every number the workspace holds, default first — safe public facts only. */
+  async listAccounts(claims: AuthClaims): Promise<AccountListPayload> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+
+    const rows = await this.prisma.whatsAppAccount.findMany({
+      where: { workspaceId },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: LIST_SELECT,
+    });
+
+    return {
+      accounts: rows.map(accountSummary),
+      count: rows.length,
+      defaultAccountId: rows.find((row) => row.isDefault)?.id ?? null,
+    };
   }
 
   /** Read-only: an account cannot exist before its user row does. */
@@ -887,11 +1138,107 @@ export class WhatsAppService {
       return { account: null, stage: "details", callbackUrl: this.callbackUrl };
     }
 
+    return this.connectionFor(row);
+  }
+
+  /**
+   * Per-number connection facts. A disconnected row is answered too, so its
+   * management card can show what it was rather than pretend it never existed.
+   */
+  async accountConnection(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<ConnectionPayload> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, ACCOUNT_SELECT);
+
+    return this.connectionFor(row);
+  }
+
+  private async connectionFor(row: AccountRow): Promise<ConnectionPayload> {
     return {
       account: this.toPublic(row, await this.traceFor(row.id)),
       stage: stageOf(row),
       callbackUrl: this.callbackUrl,
     };
+  }
+
+  /**
+   * Renames a number in both identity tables. Empty clears the label so the
+   * screen falls back to the digits; the label is cosmetic and never a key.
+   */
+  async renameAccount(
+    claims: AuthClaims,
+    accountId: string,
+    input: RenameAccountDto,
+  ): Promise<{ account: AccountSummary }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, LIST_SELECT);
+    const trimmed = input.label.trim();
+
+    if (trimmed.length > 60) {
+      throw new BadRequestException("A number label can be at most 60 characters.");
+    }
+
+    const value = trimmed.length === 0 ? null : trimmed;
+
+    await this.prisma.$transaction([
+      this.prisma.whatsAppAccount.update({
+        where: { id: row.id },
+        data: { label: value },
+      }),
+      this.prisma.channelAccount.updateMany({
+        where: { id: row.id, workspaceId },
+        data: { label: value },
+      }),
+    ]);
+
+    return { account: accountSummary({ ...row, label: value }) };
+  }
+
+  /**
+   * Moves the workspace default. Clearing first and setting second respects the
+   * partial unique index (`one default per workspace`); both writes share one
+   * transaction so a failure cannot leave the workspace without a default.
+   */
+  async setDefaultAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<{ account: AccountSummary }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, LIST_SELECT);
+
+    if (row.status === "DISCONNECTED") {
+      throw new BadRequestException(
+        "That WhatsApp number is disconnected. Reconnect it before making it the default.",
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.whatsAppAccount.updateMany({
+        where: { workspaceId, isDefault: true, id: { not: row.id } },
+        data: { isDefault: false },
+      });
+      await tx.whatsAppAccount.updateMany({
+        where: { id: row.id, workspaceId, status: { not: "DISCONNECTED" } },
+        data: { isDefault: true },
+      });
+    });
+
+    return { account: accountSummary({ ...row, isDefault: true }) };
+  }
+
+  /** Re-checks one number against Meta and updates only that row. */
+  async checkAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<StatusPayload> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, STATUS_SELECT, {
+      liveOnly: true,
+    });
+
+    return this.recheck(row);
   }
 
   /**
@@ -909,6 +1256,26 @@ export class WhatsAppService {
       throw new BadRequestException("Connect a number first.");
     }
 
+    return this.runSync(workspaceId, row);
+  }
+
+  /** Coexistence retry for one named number; other numbers are untouched. */
+  async syncAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<{ sync: CoexistenceSyncView }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, SYNC_SELECT, {
+      liveOnly: true,
+    });
+
+    return this.runSync(workspaceId, row);
+  }
+
+  private async runSync(
+    workspaceId: string,
+    row: SyncRow,
+  ): Promise<{ sync: CoexistenceSyncView }> {
     if (!row.onBizApp) {
       throw new BadRequestException(
         "This number is not used in the WhatsApp Business app, so there is no history to sync.",
@@ -929,7 +1296,10 @@ export class WhatsAppService {
       await this.coexistence.begin(row);
     }
 
-    const after = await defaultAccount(this.prisma, workspaceId, SYNC_SELECT);
+    const after = await this.prisma.whatsAppAccount.findFirst({
+      where: { id: row.id, workspaceId },
+      select: SYNC_SELECT,
+    });
 
     return { sync: syncViewOf(after ?? row) };
   }
@@ -941,7 +1311,12 @@ export class WhatsAppService {
    * and stay true even when Graph is unreachable, so a failure is reported as
    * `problem` beside them rather than replacing the whole card with an error.
    */
-  async profileFor(claims: AuthClaims): Promise<BusinessProfilePayload> {
+  async profileFor(
+    claims: AuthClaims,
+    accountId?: string,
+  ): Promise<BusinessProfilePayload> {
+    if (accountId) return this.profileForAccount(claims, accountId);
+
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
     const row = await defaultAccount(this.prisma, workspaceId, PROFILE_SELECT);
@@ -950,6 +1325,31 @@ export class WhatsAppService {
       return { connected: false, live: false, problem: null, profile: null };
     }
 
+    return this.profileForRow(row);
+  }
+
+  /** Business profile for one named number: live read with stored fallback. */
+  async profileForAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<BusinessProfilePayload> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(workspaceId, accountId, PROFILE_SELECT);
+
+    if (row.status === "DISCONNECTED") {
+      return {
+        connected: false,
+        live: false,
+        problem:
+          "This WhatsApp number is disconnected. Reconnect it to read its live profile.",
+        profile: profileFrom(row, null),
+      };
+    }
+
+    return this.profileForRow(row);
+  }
+
+  private async profileForRow(row: ProfileRow): Promise<BusinessProfilePayload> {
     const token = this.openOrNull(row.accessTokenCipher);
 
     if (!token) {
@@ -990,10 +1390,17 @@ export class WhatsAppService {
    * state for this screen; a Graph failure is thrown, because a list that
    * silently reads empty would look like the codes were deleted.
    */
-  async qrCodes(claims: AuthClaims): Promise<QrCodeListPayload> {
+  async qrCodes(
+    claims: AuthClaims,
+    accountId?: string,
+  ): Promise<QrCodeListPayload> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const row = await defaultAccount(this.prisma, workspaceId, PROFILE_SELECT);
+    const row = accountId
+      ? await this.ownedAccount(workspaceId, accountId, PROFILE_SELECT, {
+          liveOnly: true,
+        })
+      : await defaultAccount(this.prisma, workspaceId, PROFILE_SELECT);
 
     if (!row) return { connected: false, limit: QR_LIMIT, codes: [] };
 
@@ -1017,8 +1424,9 @@ export class WhatsAppService {
   async createQrCode(
     claims: AuthClaims,
     input: CreateQrCodeDto,
+    accountId?: string,
   ): Promise<{ code: QrCodeFacts }> {
-    const target = await this.graphTarget(claims);
+    const target = await this.graphTarget(claims, accountId ?? input.accountId);
 
     try {
       const created = await this.meta.createQrCode(
@@ -1043,8 +1451,9 @@ export class WhatsAppService {
     claims: AuthClaims,
     code: string,
     input: UpdateQrCodeDto,
+    accountId?: string,
   ): Promise<{ code: QrCodeFacts }> {
-    const target = await this.graphTarget(claims);
+    const target = await this.graphTarget(claims, accountId ?? input.accountId);
 
     try {
       const updated = await this.meta.updateQrCode(
@@ -1065,8 +1474,9 @@ export class WhatsAppService {
   async removeQrCode(
     claims: AuthClaims,
     code: string,
+    accountId?: string,
   ): Promise<{ removed: boolean }> {
-    const target = await this.graphTarget(claims);
+    const target = await this.graphTarget(claims, accountId);
 
     try {
       await this.meta.deleteQrCode(
@@ -1197,10 +1607,15 @@ export class WhatsAppService {
    */
   private async graphTarget(
     claims: AuthClaims,
+    accountId?: string,
   ): Promise<{ version: string; phoneNumberId: string; token: string }> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const row = await defaultAccount(this.prisma, workspaceId, PROFILE_SELECT);
+    const row = accountId
+      ? await this.ownedAccount(workspaceId, accountId, PROFILE_SELECT, {
+          liveOnly: true,
+        })
+      : await defaultAccount(this.prisma, workspaceId, PROFILE_SELECT);
 
     if (!row) {
       throw new BadRequestException(
@@ -1252,11 +1667,38 @@ export class WhatsAppService {
 
     if (!target) return { removed: false };
 
+    await this.softDisconnect(workspaceId, target.id);
+
+    return { removed: true };
+  }
+
+  /** Soft-disconnects one named number; every other number stays connected. */
+  async disconnectAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<{ removed: boolean }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const target = await this.ownedAccount(workspaceId, accountId, {
+      id: true,
+      status: true,
+    });
+
+    if (target.status === "DISCONNECTED") return { removed: false };
+
+    await this.softDisconnect(workspaceId, target.id);
+
+    return { removed: true };
+  }
+
+  private async softDisconnect(
+    workspaceId: string,
+    accountId: string,
+  ): Promise<void> {
     // An update, not a delete. Everything that could still reach Meta or name
     // the customer is nulled; nothing points at a row that cannot answer. The
     // workspace filter keeps it honest even if the id were ever mis-resolved.
     await this.prisma.whatsAppAccount.updateMany({
-      where: { id: target.id, workspaceId },
+      where: { id: accountId, workspaceId },
       data: {
         status: "DISCONNECTED",
         disconnectedAt: new Date(),
@@ -1271,8 +1713,6 @@ export class WhatsAppService {
     });
 
     await this.promoteDefault(workspaceId);
-
-    return { removed: true };
   }
 
   /**
@@ -1325,6 +1765,29 @@ export class WhatsAppService {
 
     if (!row) return { rotated: false, verifyToken: null };
 
+    return this.rotateFor(row);
+  }
+
+  /** Rotates the verify token of one manual number; other numbers untouched. */
+  async rotateVerifyTokenForAccount(
+    claims: AuthClaims,
+    accountId: string,
+  ): Promise<{ rotated: boolean; verifyToken: string | null }> {
+    const { workspaceId } = await this.workspaces.primaryFor(claims);
+    const row = await this.ownedAccount(
+      workspaceId,
+      accountId,
+      { id: true, source: true },
+      { liveOnly: true },
+    );
+
+    return this.rotateFor(row);
+  }
+
+  private async rotateFor(row: {
+    id: string;
+    source: string;
+  }): Promise<{ rotated: boolean; verifyToken: string | null }> {
     // An Embedded Signup row has no token in Meta's console to rotate, and
     // minting one here would only throw the connection back to "pending".
     if (row.source === "EMBEDDED_SIGNUP") {
@@ -1345,8 +1808,9 @@ export class WhatsAppService {
   }
 
   /**
-   * The sidebar's answer, cheap by default: inside the TTL this reads the
-   * stored verdict and never touches the network.
+   * The sidebar's answer, cheap by default: inside the TTL this reads each
+   * live number's stored verdict and never touches the network. Aggregate
+   * state prefers any live number, so one dead token cannot blank the dot.
    */
   async status(
     claims: AuthClaims,
@@ -1354,19 +1818,28 @@ export class WhatsAppService {
   ): Promise<StatusPayload> {
     const { workspaceId } = await this.workspaces.primaryFor(claims);
 
-    const row = await defaultAccount(this.prisma, workspaceId, STATUS_SELECT);
+    const rows = await this.prisma.whatsAppAccount.findMany({
+      where: { workspaceId, status: { not: "DISCONNECTED" } },
+      orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+      select: STATUS_SELECT,
+    });
 
-    if (!row) return { state: "none", reason: null, number: null };
+    if (rows.length === 0) return emptyStatus();
 
-    const checkedRecently =
-      row.lastCheckAt !== null &&
-      Date.now() - row.lastCheckAt.getTime() < this.statusTtlMs;
+    const checked: StatusPayload[] = [];
+    for (const row of rows) {
+      const checkedRecently =
+        row.lastCheckAt !== null &&
+        Date.now() - row.lastCheckAt.getTime() < this.statusTtlMs;
 
-    if (!options.force && checkedRecently) {
-      return deriveStatus(row);
+      checked.push(
+        !options.force && checkedRecently
+          ? deriveStatus(row)
+          : await this.recheck(row),
+      );
     }
 
-    return this.recheck(row);
+    return aggregateStatus(checked);
   }
 
   /** `POST /check` — the same re-check, without waiting for the TTL. */
@@ -1388,7 +1861,7 @@ export class WhatsAppService {
         failureReason: UNREADABLE_SECRET,
       });
 
-      return { state: "error", reason: UNREADABLE_SECRET, number: numberFrom(row) };
+      return singleStatus(row, "error", UNREADABLE_SECRET);
     }
 
     try {
@@ -1421,7 +1894,7 @@ export class WhatsAppService {
         failureReason: verdict.detail,
       });
 
-      return { state: "error", reason: verdict.detail, number: numberFrom(row) };
+      return singleStatus(row, "error", verdict.detail);
     }
   }
 
@@ -1503,8 +1976,67 @@ export class WhatsAppService {
     return live === 0;
   }
 
+  /**
+   * Loads one number by id inside the caller's workspace. A malformed id is
+   * refused before it reaches Prisma (an invalid uuid raises P2023), and a
+   * foreign row is indistinguishable from a missing one so ids cannot be probed.
+   */
+  private async ownedAccount<S extends Prisma.WhatsAppAccountSelect>(
+    workspaceId: string,
+    accountId: string,
+    select: S,
+    options: { liveOnly?: boolean } = {},
+  ): Promise<Prisma.WhatsAppAccountGetPayload<{ select: S }>> {
+    if (!UUID_RE.test(accountId)) {
+      throw new NotFoundException("That WhatsApp number does not exist.");
+    }
+
+    const row = await this.prisma.whatsAppAccount.findFirst({
+      where: { id: accountId, workspaceId },
+      select,
+    });
+
+    if (!row) {
+      throw new NotFoundException("That WhatsApp number does not exist.");
+    }
+
+    if (options.liveOnly && (row as { status?: string }).status === "DISCONNECTED") {
+      throw new BadRequestException(
+        "That WhatsApp number is disconnected. Reconnect it before using it.",
+      );
+    }
+
+    return row as Prisma.WhatsAppAccountGetPayload<{ select: S }>;
+  }
+
+  /**
+   * Enforces the workspace cap on live numbers. Reconnecting a number that is
+   * already live is a refresh, not an addition, so it is never refused here; a
+   * disconnected row being revived does count because it becomes live again.
+   */
+  private async assertCanAddNumber(
+    workspaceId: string,
+    previous: { status: WhatsAppStatus } | null,
+  ): Promise<void> {
+    if (previous && previous.status !== "DISCONNECTED") return;
+
+    const live = await this.prisma.whatsAppAccount.count({
+      where: { workspaceId, status: { not: "DISCONNECTED" } },
+    });
+    const limit = maxNumbersPerWorkspace(this.config);
+
+    if (live >= limit) {
+      throw new BadRequestException({
+        code: "NUMBER_LIMIT_REACHED",
+        message: `This workspace already has ${live} connected WhatsApp numbers, which is the current limit (${limit}). Disconnect a number before adding another.`,
+      });
+    }
+  }
+
   private toPublic(row: AccountRow, trace: HandshakeTrace = NO_TRACE): PublicAccount {
     return {
+      id: row.id,
+      accountId: row.id,
       phoneNumberId: row.phoneNumberId,
       label: row.label,
       isDefault: row.isDefault,
@@ -1642,6 +2174,7 @@ function stageOf(row: {
   webhookVerifiedAt: Date | null;
   lastEventAt: Date | null;
 }): ConnectionStage {
+  if (row.status === "DISCONNECTED") return "details";
   if (row.status === "FAILED") return "error";
   return isReceiving(row) ? "live" : "webhook";
 }
@@ -1677,25 +2210,81 @@ function syncViewOf(row: {
   };
 }
 
-function deriveStatus(row: StatusRow): StatusPayload {
+function emptyStatus(): StatusPayload {
+  return {
+    state: "none",
+    reason: null,
+    number: null,
+    accounts: [],
+    count: 0,
+    liveCount: 0,
+  };
+}
+
+function singleStatus(
+  row: StatusRow,
+  state: ConnectionState,
+  reason: string | null,
+): StatusPayload {
   const number = numberFrom(row);
 
+  return {
+    state,
+    reason,
+    number,
+    accounts: [number],
+    count: 1,
+    liveCount: state === "live" ? 1 : 0,
+  };
+}
+
+function aggregateStatus(payloads: StatusPayload[]): StatusPayload {
+  const numbers = payloads
+    .map((payload) => payload.number)
+    .filter((number): number is StatusNumber => number !== null);
+  const liveCount = payloads.filter((payload) => payload.state === "live").length;
+  const firstError = payloads.find((payload) => payload.state === "error");
+
+  const state: ConnectionState =
+    liveCount > 0
+      ? "live"
+      : firstError
+        ? "error"
+        : payloads.some((payload) => payload.state === "pending")
+          ? "pending"
+          : "none";
+
+  return {
+    state,
+    reason: state === "error" ? (firstError?.reason ?? null) : null,
+    number: payloads[0]?.number ?? null,
+    accounts: numbers,
+    count: numbers.length,
+    liveCount,
+  };
+}
+
+function deriveStatus(row: StatusRow): StatusPayload {
   if (row.status === "FAILED") {
-    return {
-      state: "error",
-      reason: row.failureReason ?? "Meta no longer accepts these credentials.",
-      number,
-    };
+    return singleStatus(
+      row,
+      "error",
+      row.failureReason ?? "Meta no longer accepts these credentials.",
+    );
   }
 
   return isReceiving(row)
-    ? { state: "live", reason: null, number }
-    : { state: "pending", reason: null, number };
+    ? singleStatus(row, "live", null)
+    : singleStatus(row, "pending", null);
 }
 
 /** The few facts the Overview repeats about the channel. */
 function numberFrom(row: StatusRow): StatusNumber {
   return {
+    id: row.id,
+    accountId: row.id,
+    label: row.label,
+    isDefault: row.isDefault,
     phoneNumberId: row.phoneNumberId,
     businessAccountId: row.businessAccountId,
     display: row.displayPhoneNumber,
@@ -1704,6 +2293,31 @@ function numberFrom(row: StatusRow): StatusNumber {
     quality: row.qualityRating,
     receiving: isReceiving(row),
     tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
+  };
+}
+
+/** Safe public facts for the numbers list: never a token, hint or secret. */
+function accountSummary(row: ListRow): AccountSummary {
+  return {
+    id: row.id,
+    accountId: row.id,
+    label: row.label,
+    isDefault: row.isDefault,
+    phoneNumberId: row.phoneNumberId,
+    displayPhoneNumber: row.displayPhoneNumber,
+    verifiedName: row.verifiedName,
+    businessAccountId: row.businessAccountId,
+    businessName: row.businessName,
+    status: row.status,
+    source: row.source,
+    qualityRating: row.qualityRating,
+    tokenExpiresAt: row.tokenExpiresAt?.toISOString() ?? null,
+    lastVerifiedAt: row.lastVerifiedAt?.toISOString() ?? null,
+    lastEventAt: row.lastEventAt?.toISOString() ?? null,
+    receiving: isReceiving(row),
+    onBizApp: row.onBizApp,
+    sync: syncViewOf(row),
+    failureReason: row.failureReason,
   };
 }
 
@@ -1786,12 +2400,31 @@ function isThrottled(error: unknown): boolean {
  * #80008 is a quota on the whole WhatsApp Business account, not a fault in the
  * request. The customer gets the one thing that helps — wait — and the UI gets
  * a code it can put the Connect button on a cool-down for.
+ *
+ * When the circuit breaker already knows how long is left, the sentence says
+ * that instead of the default half hour.
  */
-function throttled(): BadGatewayException {
+function throttled(remainingMs?: number): BadGatewayException {
+  const minutes = remainingMs
+    ? Math.max(1, Math.ceil(remainingMs / 60_000))
+    : 30;
+  const wait = minutes === 1 ? "about 1 minute" : `about ${minutes} minutes`;
+
   return new BadGatewayException({
     code: "META_RATE_LIMIT",
+    message: `Meta is rate-limiting this WhatsApp Business account (#80008). Wait ${wait} before trying again — retrying sooner keeps the limit in place.`,
+  });
+}
+
+/**
+ * A number choice is good for fifteen minutes and is bound to the workspace
+ * that asked. Anything else — tampered, foreign, expired — means start over.
+ */
+function selectionExpired(): BadRequestException {
+  return new BadRequestException({
+    code: "SELECTION_EXPIRED",
     message:
-      "Meta is rate-limiting this WhatsApp Business account (#80008). Wait about 30 minutes before trying again — retrying sooner keeps the limit in place.",
+      "The number choice expired. Start the Meta connection again to pick a number.",
   });
 }
 

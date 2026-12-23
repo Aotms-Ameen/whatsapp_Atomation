@@ -116,9 +116,20 @@ export interface TokenExchangeResult {
   expires_in?: number;
 }
 
-/** `GET /{waba-id}/phone_numbers?fields=id`. */
+/** `GET /{waba-id}/phone_numbers` with the fields the picker needs. */
 export interface PhoneNumberList {
-  data?: { id?: string }[];
+  data?: {
+    id?: string;
+    display_phone_number?: string;
+    verified_name?: string;
+  }[];
+}
+
+/** One selectable number on the authorised WABA. */
+export interface BusinessPhoneNumber {
+  id: string;
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
 }
 
 /**
@@ -1029,20 +1040,21 @@ export class MetaGraph {
   }
 
   /**
-   * The numbers the WABA actually owns. The dialog tells the browser which one
-   * was picked; this list is the server's proof that the account really
-   * contains it, so one tenant cannot claim another's number.
+   * The numbers the WABA actually owns, with the display facts the picker
+   * shows when a coexistence finish names no number. Read in one WABA call so
+   * a multi-number account never triggers a per-number fan-out on a quota
+   * that is already tight.
    */
-  async listBusinessPhoneNumberIds(input: {
+  async listBusinessPhoneNumbers(input: {
     version: string;
     businessAccountId: string;
     token: string;
-  }): Promise<string[]> {
+  }): Promise<BusinessPhoneNumber[]> {
     const url = this.urlOf(input.version, [
       input.businessAccountId,
       "phone_numbers",
     ]);
-    url.searchParams.set("fields", "id");
+    url.searchParams.set("fields", "id,display_phone_number,verified_name");
 
     const payload = await this.send<PhoneNumberList>(url, {
       method: "GET",
@@ -1050,9 +1062,29 @@ export class MetaGraph {
     });
     const rows = Array.isArray(payload.data) ? payload.data : [];
 
-    return rows
-      .map((row) => row?.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    return rows.flatMap((row) => {
+      const id = row?.id;
+      if (typeof id !== "string" || id.length === 0) return [];
+
+      return [
+        {
+          id,
+          displayPhoneNumber: textOf(row.display_phone_number),
+          verifiedName: textOf(row.verified_name),
+        },
+      ];
+    });
+  }
+
+  /** The same list as bare ids; kept for callers that only need membership. */
+  async listBusinessPhoneNumberIds(input: {
+    version: string;
+    businessAccountId: string;
+    token: string;
+  }): Promise<string[]> {
+    const rows = await this.listBusinessPhoneNumbers(input);
+
+    return rows.map((row) => row.id);
   }
 
   /**
@@ -1182,7 +1214,7 @@ export class MetaGraph {
     const text = await response.text();
     const payload = parseJson(text);
     const key = graphNodeKey(url);
-    const usage = parseRateLimitHeaders(response.headers);
+    const usage = parseRateLimitHeaders(response.headers, Date.now(), key);
 
     if (!response.ok) {
       const body = (payload as { error?: MetaErrorBody } | null)?.error;
@@ -1243,7 +1275,7 @@ export class MetaGraph {
     const text = await response.text();
     const payload = parseJson(text);
     const key = graphNodeKey(url);
-    const usage = parseRateLimitHeaders(response.headers);
+    const usage = parseRateLimitHeaders(response.headers, Date.now(), key);
 
     if (!response.ok) {
       const body = (payload as { error?: MetaErrorBody } | null)?.error;

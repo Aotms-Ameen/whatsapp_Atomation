@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   BadgeCheck,
+  ChevronDown,
   ExternalLink,
   Globe,
   Info,
@@ -13,6 +14,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -20,26 +25,82 @@ import {
   type BusinessProfileFacts,
   type BusinessProfilePayload,
 } from "./api";
+import {
+  accountFromSearch,
+  findNumber,
+  numberDetail,
+  numberTitle,
+  resolveAccountId,
+  usableNumbers,
+  withAccountQuery,
+} from "./number-scope";
 
 /**
- * What a customer sees when they open the chat, read from Meta.
+ * What a customer sees when they open the chat, read from Meta for one number.
+ *
+ * A workspace may hold several numbers, so a picker scopes the card to one of
+ * them; the workspace's own details stay shared and are edited elsewhere.
  *
  * Deliberately read-only. Meta owns every field here, so the only honest
  * action is to show the current values and say where they are edited; a form
  * that posted them back would fail for reasons this card cannot fix.
  */
 export function BusinessProfileCard() {
-  const [payload, setPayload] = React.useState<BusinessProfilePayload | null>(null);
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[] | null>(null);
+  const [accountId, setAccountId] = React.useState<string | null>(null);
+  const [payload, setPayload] = React.useState<BusinessProfilePayload | null>(
+    null,
+  );
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
 
-  // The call needs the browser's session token, so it cannot happen during
-  // prerender. State moves only inside the promise callbacks.
+  const numbersReady = numbers !== null;
+  const availableNumbers = numbers ?? [];
+  const selectedNumber = findNumber(availableNumbers, accountId);
+  const soleNumber = availableNumbers.length === 1 ? availableNumbers[0] : null;
+
+  // Which number's profile is shown. The URL may name one on the first paint;
+  // otherwise the workspace default opens, matching the API's own fallback.
   React.useEffect(() => {
     let active = true;
 
-    fetchBusinessProfile()
+    fetchWorkspaceNumbers()
+      .then((next) => {
+        if (!active) return;
+
+        const usable = usableNumbers(next.accounts);
+
+        setNumbers(usable);
+        setAccountId((current) =>
+          resolveAccountId(
+            usable,
+            current ?? accountFromSearch(window.location.search),
+            next.defaultAccountId,
+          ),
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+
+        // The profile can still open on the server's default number; the
+        // picker just has nothing else to offer until the next load succeeds.
+        setNumbers([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  // The call needs the browser's session token, so it cannot happen during
+  // prerender. State moves only inside the promise callbacks.
+  React.useEffect(() => {
+    if (!numbersReady) return;
+
+    let active = true;
+
+    fetchBusinessProfile(accountId ?? undefined)
       .then((next) => {
         if (!active) return;
         setPayload(next);
@@ -47,6 +108,7 @@ export function BusinessProfileCard() {
       })
       .catch((caught: unknown) => {
         if (!active) return;
+        setPayload(null);
         setError(
           caught instanceof ApiError
             ? caught.message
@@ -60,12 +122,29 @@ export function BusinessProfileCard() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, accountId, numbersReady]);
 
   function retry() {
     setLoading(true);
     setError(null);
     setAttempt((value) => value + 1);
+  }
+
+  function chooseAccount(nextId: string): void {
+    if (!nextId || nextId === accountId) return;
+
+    // Clear the previous number's profile at once so the card never shows one
+    // number's facts under another number's name.
+    setLoading(true);
+    setPayload(null);
+    setError(null);
+    setAccountId(nextId);
+
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${withAccountQuery(window.location.search, nextId)}${window.location.hash}`,
+    );
   }
 
   return (
@@ -85,6 +164,52 @@ export function BusinessProfileCard() {
           <SourceTag live={payload.live} />
         ) : null}
       </div>
+
+      {availableNumbers.length > 0 ? (
+        <div className="flex flex-col gap-2 border-b border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+              Profile for this number
+            </p>
+
+            {availableNumbers.length > 1 ? (
+              <div className="relative mt-1 max-w-sm">
+                <select
+                  aria-label="Profile for number"
+                  className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background pr-8 pl-3 text-[13px] font-medium text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]"
+                  value={accountId ?? ""}
+                  onChange={(event) => chooseAccount(event.target.value)}
+                >
+                  {availableNumbers.map((number) => (
+                    <option key={number.id} value={number.id}>
+                      {numberTitle(number)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+              </div>
+            ) : soleNumber ? (
+              <p className="mt-1 truncate text-[13.5px] font-medium text-foreground">
+                {numberTitle(soleNumber)}
+              </p>
+            ) : null}
+
+            {selectedNumber ? (
+              <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
+                {numberDetail(selectedNumber)}
+              </p>
+            ) : null}
+          </div>
+
+          <p className="max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+            Each number has its own Meta profile. Workspace details — company
+            name, timezone and support number — are shared by every number.
+          </p>
+        </div>
+      ) : null}
 
       <div className="px-5 py-4">
         {loading ? (

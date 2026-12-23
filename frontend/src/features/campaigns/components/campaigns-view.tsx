@@ -25,6 +25,7 @@ import {
 import { CampaignForm } from "./campaign-form";
 import { SheetCampaigns } from "./sheet-campaigns";
 import { STATUS_LABEL, StatusPill } from "./status-pill";
+import { campaignSenderSummary } from "../sender";
 
 const nav = getNavItem("/workspace/campaigns");
 
@@ -45,6 +46,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 const COLUMNS = [
   { key: "name", label: "Campaign" },
   { key: "template", label: "Template" },
+  { key: "sender", label: "Sending number" },
   { key: "audience", label: "Audience" },
   { key: "status", label: "Status" },
   { key: "sent", label: "Sent", className: "text-right" },
@@ -138,6 +140,11 @@ export function CampaignsView() {
     : optionsFailed
       ? "The templates and contacts could not be read, so New campaign stays closed until a retry succeeds."
       : "Reading the templates and contacts this can send to…";
+
+  const rows = (campaigns ?? []).map((campaign) => ({
+    campaign,
+    sender: campaignSenderSummary(campaign),
+  }));
 
   return (
     <div className="space-y-5">
@@ -266,7 +273,7 @@ export function CampaignsView() {
               }
             />
           }
-          rows={(campaigns ?? []).map((campaign) => [
+          rows={rows.map(({ campaign, sender }) => [
             <Link
               className="text-[13.5px] font-medium text-foreground hover:text-brand"
               href={`/workspace/campaigns/${campaign.id}`}
@@ -281,6 +288,16 @@ export function CampaignsView() {
               <p className="text-[11.5px] text-muted-foreground">
                 {campaign.template.category.toLowerCase()}
               </p>
+            </div>,
+            <div className="min-w-0" key="sender">
+              <p className="truncate text-[13px] text-foreground">
+                {sender.title}
+              </p>
+              {sender.detail ? (
+                <p className="truncate text-[11.5px] text-muted-foreground">
+                  {sender.detail}
+                </p>
+              ) : null}
             </div>,
             <span
               className="block max-w-40 truncate text-[12.5px] text-muted-foreground"

@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  MaxLength,
 } from "class-validator";
 
 const trimmed = ({ value }: { value: unknown }) =>
@@ -25,6 +26,16 @@ export class UpdateCampaignDto {
   @IsString({ message: "Give the campaign a name." })
   @Length(1, 120, { message: "A campaign name is 1 to 120 characters." })
   name?: string;
+
+  /**
+   * Moves a draft to another live number. Absent or null leaves the sender
+   * unchanged; the template must belong to the new number's WABA.
+   */
+  @IsOptional()
+  @Transform(trimmed)
+  @IsString({ message: "Choose a WhatsApp number to send from." })
+  @MaxLength(64)
+  whatsappAccountId?: string;
 
   @IsOptional()
   @IsArray()

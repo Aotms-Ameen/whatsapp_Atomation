@@ -3,8 +3,8 @@ import { Prisma } from "@prisma/client";
 
 import type { AuthClaims } from "../auth/auth.types";
 import { PrismaService } from "../prisma/prisma.service";
-import { defaultAccount } from "../whatsapp/default-account";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { resolveAnalyticsAccount } from "./account-scope";
 import type {
   AnalyticsCostState,
   AnalyticsMonthStat,
@@ -44,21 +44,34 @@ export class AnalyticsReportService {
 
   async report(
     claims: AuthClaims,
-    query: { from?: string; to?: string; category?: string },
+    query: {
+      from?: string;
+      to?: string;
+      category?: string;
+      accountId?: string;
+    },
   ): Promise<AnalyticsReport> {
     const range = this.readRange(query);
     const category = this.readCategory(query.category);
     const { workspaceId } = await this.workspaces.primaryFor(claims);
+    // A named number narrows the stored rows to its WABA. Meta reports
+    // template and pricing figures per WABA, so two numbers on the same WABA
+    // share them; without a selection the whole workspace stays in view.
+    const named = Boolean(query.accountId?.trim());
 
-    const channel = await defaultAccount(this.prisma, workspaceId, {
-      currency: true,
-      insightsEnabledAt: true,
-    });
+    const channel = await resolveAnalyticsAccount(
+      this.prisma,
+      workspaceId,
+      query.accountId,
+    );
 
     if (!channel) return disconnected();
 
+    const wabaScope = named ? { wabaId: channel.businessAccountId } : {};
+
     const where = {
       workspaceId,
+      ...wabaScope,
       date: { gte: range.from, lte: range.to },
       ...(category ? { category } : {}),
     };
@@ -98,7 +111,7 @@ export class AnalyticsReportService {
         // days" has to stay true even when one category hides every row.
         this.prisma.templateDailyStat.groupBy({
           by: ["date"],
-          where: { workspaceId, date: { gte: range.from, lte: range.to } },
+          where: { workspaceId, ...wabaScope, date: { gte: range.from, lte: range.to } },
           _count: { _all: true },
         }),
         this.prisma.pricingDailyStat.groupBy({
@@ -109,17 +122,17 @@ export class AnalyticsReportService {
             "pricingType",
             "tier",
           ],
-          where: { workspaceId, date: { gte: range.from, lte: range.to } },
+          where: { workspaceId, ...wabaScope, date: { gte: range.from, lte: range.to } },
           _sum: { volume: true, cost: true },
           orderBy: { _sum: { volume: "desc" } },
           take: 100,
         }),
         this.prisma.pricingDailyStat.aggregate({
-          where: { workspaceId, date: { gte: range.from, lte: range.to } },
+          where: { workspaceId, ...wabaScope, date: { gte: range.from, lte: range.to } },
           _sum: { volume: true, cost: true },
         }),
         this.prisma.templateDailyStat.aggregate({
-          where: { workspaceId },
+          where: { workspaceId, ...wabaScope },
           _min: { date: true },
           _max: { date: true },
         }),
@@ -183,6 +196,23 @@ export class AnalyticsReportService {
       days,
     });
 
+    // The sync state row is one per workspace, so it only speaks for the
+    // selected number when it was written by that number's WABA. Otherwise
+    // the stored rows' own timestamps are the honest fallback.
+    const stateApplies =
+      !named ||
+      state === null ||
+      (state.wabaId
+        ? state.wabaId === channel.businessAccountId
+        : state.whatsappAccountId === channel.id);
+    const statSyncedAt = latest.reduce<Date | null>(
+      (newest, row) =>
+        row.lastSyncedAt && (!newest || row.lastSyncedAt > newest)
+          ? row.lastSyncedAt
+          : newest,
+      null,
+    );
+
     return {
       connected: true,
       currency: channel.currency,
@@ -217,9 +247,13 @@ export class AnalyticsReportService {
         first: span._min.date ? isoDay(span._min.date) : null,
         last: span._max.date ? isoDay(span._max.date) : null,
       },
-      lastSyncedAt: state?.lastRunAt?.toISOString() ?? null,
-      lastOkAt: state?.lastOkAt?.toISOString() ?? null,
-      lastError: state?.lastError ?? null,
+      lastSyncedAt: stateApplies
+        ? (state?.lastRunAt?.toISOString() ?? null)
+        : (statSyncedAt?.toISOString() ?? null),
+      lastOkAt: stateApplies
+        ? (state?.lastOkAt?.toISOString() ?? null)
+        : (statSyncedAt?.toISOString() ?? null),
+      lastError: stateApplies ? (state?.lastError ?? null) : null,
       runs: runs.map(
         (run): AnalyticsRunRow => ({
           id: run.id,

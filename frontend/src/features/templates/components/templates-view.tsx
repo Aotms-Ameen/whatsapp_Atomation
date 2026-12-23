@@ -2,13 +2,24 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileText, Loader2, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  ChevronDown,
+  FileText,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/components/workspace/access-provider";
 import { ConnectWhatsAppAction } from "@/components/workspace/connect-whatsapp";
 import { EmptyState } from "@/components/workspace/empty-state";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -16,6 +27,15 @@ import {
   type TemplateListPayload,
 } from "../api";
 import { languageLabel } from "../languages";
+import {
+  findTemplateNumber,
+  resolveTemplateAccountId,
+  templateAccountFromSearch,
+  templateNumberDetail,
+  templateNumberTitle,
+  usableTemplateNumbers,
+  withTemplateAccountQuery,
+} from "../scope";
 import { TemplateRow } from "./template-row";
 
 type StatusFilter = "ALL" | "APPROVED" | "PENDING" | "REJECTED";
@@ -41,27 +61,44 @@ export function TemplatesView() {
 
   const [list, setList] = React.useState<TemplateListPayload | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [switching, setSwitching] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<StatusFilter>("ALL");
   const [attempt, setAttempt] = React.useState(0);
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[] | null>(null);
+  const [accountId, setAccountId] = React.useState<string | null>(null);
 
+  const numbersReady = numbers !== null;
+
+  // Which number the screen lists templates for. The URL may name one on the
+  // first paint; otherwise the workspace default opens, matching what the API
+  // does when no account is named.
   React.useEffect(() => {
     let active = true;
 
-    fetchTemplates()
-      .then((next) => {
+    fetchWorkspaceNumbers()
+      .then((payload) => {
         if (!active) return;
-        setList(next);
-        setError(null);
+
+        const usable = usableTemplateNumbers(payload.accounts);
+
+        setNumbers(usable);
+        setAccountId((current) =>
+          resolveTemplateAccountId(
+            usable,
+            current ?? templateAccountFromSearch(window.location.search),
+            payload.defaultAccountId,
+          ),
+        );
       })
-      .catch((caught: unknown) => {
+      .catch(() => {
         if (!active) return;
-        setError(readError(caught));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+
+        // The list can still open on the default account; the switcher just
+        // has no other number to offer until the next load succeeds.
+        setNumbers([]);
       });
 
     return () => {
@@ -69,11 +106,58 @@ export function TemplatesView() {
     };
   }, [attempt]);
 
+  // The list is Meta's, scoped to the selected number's WABA. Waiting for the
+  // numbers to resolve avoids a first fetch that is immediately replaced.
+  React.useEffect(() => {
+    if (!numbersReady) return;
+
+    let active = true;
+
+    fetchTemplates(false, accountId ?? undefined)
+      .then((next) => {
+        if (!active) return;
+        setList(next);
+        setError(null);
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setList(null);
+        setError(readError(caught));
+      })
+      .finally(() => {
+        if (!active) return;
+        setLoading(false);
+        setSwitching(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt, accountId, numbersReady]);
+
+  const selectedNumber = accountId
+    ? findTemplateNumber(numbers ?? [], accountId)
+    : null;
+
+  function chooseAccount(nextId: string): void {
+    if (!nextId || nextId === accountId) return;
+
+    setSwitching(true);
+    setAccountId(nextId);
+    setError(null);
+
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${withTemplateAccountQuery(window.location.search, nextId)}${window.location.hash}`,
+    );
+  }
+
   async function refresh() {
     setRefreshing(true);
 
     try {
-      setList(await fetchTemplates(true));
+      setList(await fetchTemplates(true, accountId ?? undefined));
       setError(null);
     } catch (caught) {
       setError(readError(caught));
@@ -127,7 +211,7 @@ export function TemplatesView() {
         description={
           owner
             ? "Templates belong to a WhatsApp Business account: connect a number, and the ones already in Meta — including any made in WhatsApp Manager — appear here with their review status."
-            : "Templates belong to the workspace's WhatsApp Business account. The owner has not connected the number yet, so there is nothing to list — nobody has to add an account of their own."
+            : "Templates belong to the workspace's WhatsApp Business account. The owner has not connected a number yet, so there is nothing to list — nobody has to add an account of their own."
         }
         icon={FileText}
         title={
@@ -150,9 +234,57 @@ export function TemplatesView() {
 
   const approved = templates.filter((row) => row.status === "APPROVED").length;
   const pending = templates.filter((row) => row.status === "PENDING").length;
+  const availableNumbers = numbers ?? [];
+  const soleNumber = availableNumbers.length === 1 ? availableNumbers[0] : null;
 
   return (
     <div className="space-y-4">
+      {availableNumbers.length > 0 ? (
+        <div className="flex flex-col gap-3 rounded-xl border border-border bg-card px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-[10.5px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+              Templates for this number
+            </p>
+
+            {availableNumbers.length > 1 ? (
+              <div className="relative mt-1 max-w-sm">
+                <select
+                  aria-label="Templates for number"
+                  className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-input bg-background pr-8 pl-3 text-[13px] font-medium text-foreground shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-ring/30 focus-visible:ring-[3px]"
+                  value={accountId ?? ""}
+                  onChange={(event) => chooseAccount(event.target.value)}
+                >
+                  {availableNumbers.map((number) => (
+                    <option key={number.id} value={number.id}>
+                      {templateNumberTitle(number)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+              </div>
+            ) : soleNumber ? (
+              <p className="mt-1 truncate text-[13.5px] font-medium text-foreground">
+                {templateNumberTitle(soleNumber)}
+              </p>
+            ) : null}
+
+            {selectedNumber ? (
+              <p className="mt-1 truncate text-[11.5px] text-muted-foreground">
+                {templateNumberDetail(selectedNumber)}
+              </p>
+            ) : null}
+          </div>
+
+          <p className="max-w-xs text-[11.5px] leading-relaxed text-muted-foreground">
+            Templates belong to a WhatsApp Business account (WABA). Numbers on
+            the same WABA share this list.
+          </p>
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative min-w-44 flex-1 sm:max-w-xs">
@@ -234,7 +366,21 @@ export function TemplatesView() {
         </p>
       ) : null}
 
-      <section>
+      {switching ? (
+        <p
+          className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] text-muted-foreground"
+          role="status"
+        >
+          <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          Loading templates for{" "}
+          {selectedNumber ? templateNumberTitle(selectedNumber) : "this number"}…
+        </p>
+      ) : null}
+
+      <section
+        aria-busy={switching}
+        className={cn(switching && "opacity-60 transition-opacity")}
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
           <h2 className="text-sm font-semibold text-foreground">
             {filter === "ALL" ? "All templates" : FILTERS.find((entry) => entry.value === filter)?.label}
@@ -249,7 +395,7 @@ export function TemplatesView() {
             action={
               templates.length === 0 ? (
                 <Button asChild variant="green-pop">
-                  <Link href="/workspace/templates/new">
+                  <Link href={withTemplateAccountQuery("/workspace/templates/new", accountId)}>
                     <Plus />
                     Create the first template
                   </Link>
@@ -270,7 +416,9 @@ export function TemplatesView() {
             className="border-0 bg-transparent py-10"
             description={
               templates.length === 0
-                ? "Meta reviews every template before it can be sent, so the first one starts as a draft here and a status there."
+                ? selectedNumber
+                  ? `No templates yet for ${templateNumberTitle(selectedNumber)}'s WhatsApp Business account. Meta reviews every template before it can be sent, so the first one starts as a draft here and a status there.`
+                  : "Meta reviews every template before it can be sent, so the first one starts as a draft here and a status there."
                 : "No template matches this search and status."
             }
             icon={FileText}
@@ -281,7 +429,10 @@ export function TemplatesView() {
             <ul>
               {shown.map((row) => (
                 <TemplateRow
-                  href={`/workspace/templates/${row.id}`}
+                  href={withTemplateAccountQuery(
+                    `/workspace/templates/${row.id}`,
+                    accountId,
+                  )}
                   key={row.id}
                   row={row}
                 />
@@ -292,6 +443,9 @@ export function TemplatesView() {
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[11.5px] text-muted-foreground">
           <span>
+            {list?.businessAccountId
+              ? `WABA ${list.businessAccountId} · `
+              : ""}
             {list?.syncedAt
               ? `Synced from Meta at ${clockOf(list.syncedAt)}`
               : "Not synced yet"}

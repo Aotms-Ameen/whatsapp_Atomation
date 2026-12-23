@@ -36,6 +36,7 @@ import {
 import { useWhatsAppStatus } from "@/hooks/use-whatsapp-status";
 import type { SessionUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
+import { connectionTooltip } from "@/lib/workspace/connection-summary";
 import { CommandPalette } from "./command-palette";
 import { EmbedBridge } from "./embed-bridge";
 import { SidebarNav } from "./sidebar-nav";
@@ -434,8 +435,8 @@ function WhiteActionRail({
         <Link
           href="/workspace/whatsapp"
           onClick={onNavigate}
-          title="WhatsApp connection"
-          aria-label="WhatsApp connection"
+          title={connectionTooltip(whatsapp)}
+          aria-label={connectionTooltip(whatsapp)}
           className="relative grid size-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200/80 hover:text-slate-900"
         >
           <Disc className="size-4" aria-hidden="true" />

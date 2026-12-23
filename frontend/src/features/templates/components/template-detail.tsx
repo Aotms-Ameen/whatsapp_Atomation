@@ -27,6 +27,10 @@ import {
   MultiTrendCard,
 } from "@/components/workspace/dashboard/charts";
 import { cn } from "@/lib/utils";
+import {
+  fetchWorkspaceNumbers,
+  type WorkspaceNumber,
+} from "@/lib/workspace/accounts";
 
 import {
   ApiError,
@@ -40,6 +44,7 @@ import {
 import { canDelete, editBlocker } from "../edit-draft";
 import { categoryLabel, moneyLabel, statusLabel, statusTone, updatedLabel } from "../format";
 import { languageLabel } from "../languages";
+import { accountIdForWaba, usableTemplateNumbers } from "../scope";
 import { TemplateCard } from "./template-card";
 
 /** Meta serves ninety days; these are the windows worth offering. */
@@ -78,6 +83,28 @@ export function TemplateDetail({ id }: { id: string }) {
   const [confirming, setConfirming] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
+  const [numbers, setNumbers] = React.useState<WorkspaceNumber[]>([]);
+
+  // The insights switch and any later write ride a number's token, so the
+  // template's WABA is mapped to one of the workspace's numbers first. A legacy
+  // row with no WABA falls back to the default account on the API side.
+  React.useEffect(() => {
+    let active = true;
+
+    fetchWorkspaceNumbers()
+      .then((payload) => {
+        if (!active) return;
+        setNumbers(usableTemplateNumbers(payload.accounts));
+      })
+      .catch(() => {
+        if (!active) return;
+        setNumbers([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     let active = true;
@@ -108,7 +135,9 @@ export function TemplateDetail({ id }: { id: string }) {
     setBusy(true);
 
     try {
-      await enableTemplateInsights();
+      await enableTemplateInsights(
+        accountIdForWaba(numbers, facts?.businessAccountId ?? null),
+      );
 
       setConfirming(false);
       setStats((current) =>
@@ -122,7 +151,7 @@ export function TemplateDetail({ id }: { id: string }) {
         tone: "success",
         title: "Insights are on",
         description:
-          "Meta now records this template's performance for the whole number. Numbers appear from the next daily rollup.",
+          "Meta now records this template's performance for the WhatsApp Business account (WABA) it belongs to. Numbers appear from the next daily rollup.",
       });
     } catch (caught) {
       toast.push({
@@ -390,6 +419,10 @@ export function TemplateDetail({ id }: { id: string }) {
               ["Template name", facts.name],
               ["Language", languageLabel(facts.language)],
               ["Category", categoryLabel(facts.category)],
+              [
+                "Business account (WABA)",
+                facts.businessAccountId ?? "default business account",
+              ],
               ["Meta template id", facts.metaId ?? "not assigned yet"],
               ["Sample image", facts.hasMedia ? "stored in this workspace" : "none"],
               ["Last change", updatedLabel(facts.updatedAt)],
@@ -428,9 +461,9 @@ export function TemplateDetail({ id }: { id: string }) {
               </h2>
               <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">
                 Meta only reports per-template performance once insights are
-                switched on for the WhatsApp account. The switch is one-way and
-                applies to every template on this number, so it is a decision
-                rather than a toggle.
+                switched on for the WhatsApp Business account (WABA). The
+                switch is one-way and applies to every template and number on
+                this WABA, so it is a decision rather than a toggle.
               </p>
 
               {confirming ? (
