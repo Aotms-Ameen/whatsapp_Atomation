@@ -1,7 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, Inbox } from "lucide-react";
+import {
+  CalendarClock,
+  GitBranch,
+  Inbox,
+  Kanban,
+  Sparkles,
+} from "lucide-react";
+import { motion } from "motion/react";
 
 import { useAccess, useModule } from "@/components/workspace/access-provider";
 import { EmptyState } from "@/components/workspace/empty-state";
@@ -16,8 +23,8 @@ import {
   setInterest,
   type CrmSettings,
   type FollowUpTask,
-  type PipelineView,
   type LeadInterest,
+  type PipelineView,
 } from "../api";
 import { AlertDeliveryLog } from "./alert-delivery-log";
 import { PipelineBoard } from "./pipeline-board";
@@ -26,10 +33,10 @@ import { TaskList } from "./task-list";
 
 type Tab = "pipeline" | "tasks" | "routing";
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: "pipeline", label: "Pipeline" },
-  { key: "tasks", label: "My follow-ups" },
-  { key: "routing", label: "Routing" },
+const TABS: { key: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "pipeline", label: "Pipeline", icon: Kanban },
+  { key: "tasks", label: "My follow-ups", icon: CalendarClock },
+  { key: "routing", label: "Routing", icon: GitBranch },
 ];
 
 function tabId(key: Tab): string {
@@ -41,18 +48,16 @@ function panelId(key: Tab): string {
 }
 
 /**
- * Three views of the same leads: where they are, what the viewer owes them,
- * and — for the owner — who receives them. The routing tab is the only one
- * behind ownership, because it changes what happens to everybody's work.
+ * Unique CRM Command Hub for Leads:
+ * - Light-blue frosted glass summary bar with live counts & Framer Motion tabs
+ * - 4-column Kanban Pipeline Board
+ * - Actionable My Follow-ups queue
+ * - Two-panel Routing & Personal WhatsApp Alert Studio
  */
 export function CrmView() {
   const { role } = useAccess();
   const owner = role === "OWNER";
   const canOverride = owner || role === "ADMIN" || role === "MANAGER";
-
-  // The follow-up list belongs to the inbox module (the API guards it with
-  // `inbox`, the board with `crm`), so a role without it neither sees the tab
-  // nor fires a request it is certain to lose.
   const tasksEnabled = useModule("inbox");
 
   const [tab, setTab] = React.useState<Tab>("pipeline");
@@ -67,9 +72,6 @@ export function CrmView() {
   const [settingsAttempt, setSettingsAttempt] = React.useState(0);
   const [busyId, setBusyId] = React.useState<string | null>(null);
 
-  // Three reads, three states. They are gated by different modules, so one
-  // failing read must neither blank nor retry-starve the others — and a
-  // successful read of one must never clear the error another is showing.
   React.useEffect(() => {
     let active = true;
 
@@ -90,8 +92,6 @@ export function CrmView() {
     };
   }, [pipelineAttempt]);
 
-  // The routing card is an owner's read; asking for it as a member would be a
-  // 403 the screen never shows anything for.
   React.useEffect(() => {
     if (!owner) return;
 
@@ -105,7 +105,9 @@ export function CrmView() {
       })
       .catch((caught: unknown) => {
         if (active) {
-          setSettingsError(readError(caught, "The routing settings could not be read."));
+          setSettingsError(
+            readError(caught, "The routing settings could not be read."),
+          );
         }
       });
 
@@ -141,9 +143,6 @@ export function CrmView() {
 
     try {
       await setInterest(conversationId, interest);
-      // A manual "not interested" also closes the open task, so both lists
-      // re-read instead of patching a row: the board has to show the task it
-      // freed, and My follow-ups must not keep the one it cancelled.
       setPipelineAttempt((value) => value + 1);
       setTasksAttempt((value) => value + 1);
     } catch (caught) {
@@ -158,23 +157,19 @@ export function CrmView() {
 
     try {
       await createTask(conversationId);
-      // The board draws the new task's strip, and My follow-ups owns it now,
-      // so both re-read rather than patching a row into a server-ordered list.
       setPipelineAttempt((value) => value + 1);
       setTasksAttempt((value) => value + 1);
     } catch (caught) {
-      setPipelineError(readError(caught, "The follow-up could not be created."));
+      setPipelineError(
+        readError(caught, "The follow-up could not be created."),
+      );
     } finally {
       setBusyId(null);
     }
   }
 
   function taskChanged() {
-    // The list is server-ordered and only holds open work, so a closed or
-    // moved task is re-read rather than patched in place — a patch would keep
-    // a done row on screen and break the deadline order around it.
     setTasksAttempt((value) => value + 1);
-    // The board draws the same task's strip, which has just moved or vanished.
     setPipelineAttempt((value) => value + 1);
   }
 
@@ -182,8 +177,6 @@ export function CrmView() {
     (row) =>
       (row.key !== "routing" || owner) && (row.key !== "tasks" || tasksEnabled),
   );
-  // The access answer can only widen, but a URL or a role change mid-session
-  // must never leave a selected tab with no panel under it.
   const active = available.some((row) => row.key === tab) ? tab : "pipeline";
 
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
@@ -207,39 +200,90 @@ export function CrmView() {
     tabRefs.current[row.key]?.focus();
   }
 
+  const totalLeads = pipeline?.total ?? 0;
+  const interestedCount = pipeline?.counts.INTERESTED ?? 0;
+  const followUpCount = pipeline?.counts.FOLLOW_UP ?? 0;
+  const myTasksCount = tasks?.length ?? 0;
+
   return (
-    <div className="space-y-3">
-      <div
-        aria-label="Leads"
-        className="flex flex-wrap gap-1 self-start rounded-lg border border-border bg-card p-1"
-        role="tablist"
-      >
-        {available.map((row, index) => (
-          <button
-            key={row.key}
-            aria-controls={panelId(row.key)}
-            aria-selected={active === row.key}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40",
-              active === row.key
-                ? "bg-brand-soft text-brand"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-            id={tabId(row.key)}
-            onClick={() => setTab(row.key)}
-            onKeyDown={(event) => moveTab(event, index)}
-            ref={(node) => {
-              tabRefs.current[row.key] = node;
-            }}
-            role="tab"
-            tabIndex={active === row.key ? 0 : -1}
-            type="button"
-          >
-            {row.label}
-          </button>
-        ))}
+    <div className="space-y-5">
+      {/* Unified Light-Blue Glass Command Strip with Live Counts & Animated Tabs */}
+      <div className="aurora-sidebar-shell flex flex-col gap-4 rounded-[1.5rem] p-4 text-white shadow-[0_14px_34px_-22px_rgba(59,105,199,0.45)] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        {/* Animated Segmented Tabs */}
+        <div
+          aria-label="Leads views"
+          className="inline-flex flex-wrap items-center gap-1 self-start rounded-xl bg-white/12 p-1 ring-1 ring-white/20 backdrop-blur-md"
+          role="tablist"
+        >
+          {available.map((row, index) => {
+            const isSelected = active === row.key;
+            const Icon = row.icon;
+            const badge =
+              row.key === "pipeline"
+                ? totalLeads
+                : row.key === "tasks"
+                  ? myTasksCount
+                  : null;
+
+            return (
+              <button
+                key={row.key}
+                aria-controls={panelId(row.key)}
+                aria-selected={isSelected}
+                className={cn(
+                  "relative inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-[12.5px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+                  isSelected
+                    ? "text-slate-900"
+                    : "text-white/80 hover:text-white",
+                )}
+                id={tabId(row.key)}
+                onClick={() => setTab(row.key)}
+                onKeyDown={(event) => moveTab(event, index)}
+                ref={(node) => {
+                  tabRefs.current[row.key] = node;
+                }}
+                role="tab"
+                tabIndex={isSelected ? 0 : -1}
+                type="button"
+              >
+                {isSelected ? (
+                  <motion.span
+                    layoutId="crm-active-tab"
+                    transition={{ type: "spring", stiffness: 440, damping: 32 }}
+                    aria-hidden="true"
+                    className="absolute inset-0 z-0 rounded-lg bg-white shadow-sm"
+                  />
+                ) : null}
+                <Icon className="relative z-10 size-3.5" aria-hidden="true" />
+                <span className="relative z-10">{row.label}</span>
+                {badge !== null ? (
+                  <span
+                    className={cn(
+                      "relative z-10 rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
+                      isSelected
+                        ? row.key === "tasks" && badge > 0
+                          ? "bg-[#fdba74] text-slate-950"
+                          : "bg-blue-50 text-[#3b69c7]"
+                        : "bg-white/15 text-white",
+                    )}
+                  >
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Live Mini Stat Strip */}
+        <div className="grid grid-cols-3 gap-2.5 sm:flex sm:items-center sm:gap-3">
+          <MiniStat label="Total" value={totalLeads} />
+          <MiniStat label="Interested" value={interestedCount} />
+          <MiniStat label="Follow-ups" value={followUpCount} highlight />
+        </div>
       </div>
 
+      {/* PANEL 1: PIPELINE */}
       <section
         aria-labelledby={tabId("pipeline")}
         hidden={active !== "pipeline"}
@@ -250,8 +294,6 @@ export function CrmView() {
           <ErrorNote
             message={pipelineError}
             onRetry={() => {
-              // Clearing here, not in the effect: the banner is the last
-              // thing on screen until the retry actually answers.
               setPipelineError(null);
               setPipelineAttempt((value) => value + 1);
             }}
@@ -260,7 +302,7 @@ export function CrmView() {
 
         {pipeline === null ? (
           pipelineError ? null : (
-            <Skeleton />
+            <PipelineSkeleton />
           )
         ) : pipeline.total === 0 ? (
           <EmptyState
@@ -279,6 +321,7 @@ export function CrmView() {
         )}
       </section>
 
+      {/* PANEL 2: MY FOLLOW-UPS */}
       {tasksEnabled ? (
         <section
           aria-labelledby={tabId("tasks")}
@@ -296,17 +339,17 @@ export function CrmView() {
             />
           ) : null}
 
-          {/* The screen must never imply it sends for you: the send button
-              hands the text to the member's own WhatsApp, and nothing here can
-              see the reply that follows. */}
-          <p className="mb-3 text-[11.5px] leading-relaxed text-muted-foreground">
-            Sending is manual; delivery is not confirmed. Replies arrive in
-            your personal WhatsApp, not this inbox.
-          </p>
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[12px] text-slate-600">
+            <Sparkles className="size-3.5 shrink-0 text-[#3b69c7]" />
+            <span>
+              Sending opens your personal WhatsApp with the message pre-filled.
+              Replies arrive on your personal WhatsApp, not this workspace inbox.
+            </span>
+          </div>
 
           {tasks === null ? (
             tasksError ? null : (
-              <Skeleton />
+              <ListSkeleton />
             )
           ) : tasks.length === 0 ? (
             <EmptyState
@@ -320,6 +363,7 @@ export function CrmView() {
         </section>
       ) : null}
 
+      {/* PANEL 3: ROUTING */}
       {owner ? (
         <section
           aria-labelledby={tabId("routing")}
@@ -340,18 +384,42 @@ export function CrmView() {
           {settings ? (
             <RoutingSettings onSaved={setSettings} settings={settings} />
           ) : settingsError ? null : (
-            <Skeleton />
+            <ListSkeleton />
           )}
 
-          {/* Independent of the settings read above: a delivery failure must
-              stay visible even when the card that configures it cannot load. */}
           {active === "routing" ? (
-            <div className="mt-4">
+            <div className="mt-5">
               <AlertDeliveryLog />
             </div>
           ) : null}
         </section>
       ) : null}
+    </div>
+  );
+}
+
+function MiniStat({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: number;
+  highlight?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-white/18 bg-white/10 px-3.5 py-2 text-center backdrop-blur-md sm:min-w-[88px] sm:text-left">
+      <p className="text-[10px] font-semibold tracking-wider text-blue-100/75 uppercase">
+        {label}
+      </p>
+      <p
+        className={cn(
+          "mt-0.5 text-[17px] font-bold leading-none tabular-nums",
+          highlight ? "text-[#fed7aa]" : "text-white",
+        )}
+      >
+        {value}
+      </p>
     </div>
   );
 }
@@ -364,10 +432,8 @@ function ErrorNote({
   onRetry: () => void;
 }) {
   return (
-    <div className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2">
+    <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 px-3.5 py-2.5">
       <p className="text-[12px] leading-relaxed text-destructive">{message}</p>
-      {/* Retry re-runs this panel's read only: the tab stays selected and the
-          other reads are not thrown away. */}
       <button
         className="shrink-0 text-[12px] font-semibold text-destructive underline underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40"
         onClick={onRetry}
@@ -379,12 +445,32 @@ function ErrorNote({
   );
 }
 
-function Skeleton() {
+function PipelineSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="h-56 animate-pulse rounded-xl border border-border bg-card"
-    />
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
+    >
+      {[0, 1, 2, 3].map((col) => (
+        <div
+          key={col}
+          className="h-64 animate-pulse rounded-2xl border border-slate-200/70 bg-slate-100/70"
+        />
+      ))}
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div aria-hidden="true" className="space-y-3">
+      {[0, 1, 2].map((i) => (
+        <div
+          key={i}
+          className="h-24 animate-pulse rounded-2xl border border-slate-200/70 bg-slate-100/70"
+        />
+      ))}
+    </div>
   );
 }
 

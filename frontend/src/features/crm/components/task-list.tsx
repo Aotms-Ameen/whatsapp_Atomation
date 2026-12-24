@@ -2,9 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CalendarClock, Check, Loader2, MessageCircle } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowUpRight,
+  CalendarClock,
+  Check,
+  Loader2,
+  MessageCircle,
+} from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -14,9 +20,8 @@ import { shortDate } from "../format";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The follow-ups someone owes, soonest first. Three actions, because those are
- * the three things a person does with a reminder: send it, finish it, or push
- * it a day.
+ * Actionable glassmorphic My Follow-ups queue with overdue indicators,
+ * direct Inbox links, and molded tactile action buttons.
  */
 export function TaskList({
   tasks,
@@ -63,7 +68,11 @@ export function TaskList({
       const dueAt = new Date(Date.now() + DAY_MS).toISOString();
       const { task: next } = await updateTask(task.id, { dueAt });
       onChanged();
-      toast.push({ tone: "success", title: "Pushed to tomorrow", description: next.title });
+      toast.push({
+        tone: "success",
+        title: "Pushed to tomorrow",
+        description: next.title,
+      });
     } catch (caught) {
       failed("Could not move the deadline", caught);
     } finally {
@@ -76,10 +85,6 @@ export function TaskList({
 
     try {
       const { url, text } = await taskWhatsApp(task.id);
-
-      // The text names the business, the customer and the enquiry, so the
-      // member is not writing a cold message. Copied as well as opened: a
-      // browser that blocks the popup still leaves them something to paste.
       await navigator.clipboard.writeText(text).catch(() => undefined);
       window.open(url, "_blank", "noopener,noreferrer");
 
@@ -89,8 +94,6 @@ export function TaskList({
         description: "Paste it into the chat and send.",
       });
     } catch (caught) {
-      // 409 `NO_PERSONAL_NUMBER` lands here: the owner has not set this
-      // member's number yet, and the message says which screen fixes it.
       failed("Could not open WhatsApp", caught);
     } finally {
       setBusy(null);
@@ -98,81 +101,100 @@ export function TaskList({
   }
 
   return (
-    <ul className="space-y-2">
+    <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
       {tasks.map((task) => (
         <li
           key={task.id}
           className={cn(
-            "rounded-xl border bg-card p-3",
-            task.overdue ? "border-destructive/40" : "border-border",
+            "dash-glass-card relative overflow-hidden rounded-2xl p-4 pl-5 transition hover:-translate-y-0.5",
+            task.overdue && "ring-1 ring-red-200",
           )}
         >
+          {/* Status accent bar */}
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute bottom-3 left-1.5 top-3 w-1 rounded-full",
+              task.overdue ? "bg-red-500" : "bg-[#3b69c7]",
+            )}
+          />
+
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-foreground">{task.title}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-                {task.contact
-                  ? task.contact.name ?? `+${task.contact.waId}`
-                  : "The contact is gone"}
-                {" · "}
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">
+                {task.title}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
+                <span className="font-medium text-slate-700">
+                  {task.contact
+                    ? (task.contact.name ?? `+${task.contact.waId}`)
+                    : "The contact is gone"}
+                </span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
                 <Link
-                  className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+                  className="inline-flex items-center gap-0.5 font-medium text-[#3b69c7] hover:underline"
                   href={`/workspace/inbox?conversation=${encodeURIComponent(task.conversationId)}`}
                 >
-                  Open the chat
+                  Open chat
+                  <ArrowUpRight className="size-3" />
                 </Link>
-              </p>
+              </div>
             </div>
 
             <span
               className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold tabular-nums",
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums",
                 task.overdue
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-secondary text-muted-foreground",
+                  ? "bg-red-50 text-red-600 ring-1 ring-red-200/80"
+                  : "bg-blue-50 text-[#3b69c7]",
               )}
             >
+              {task.overdue ? (
+                <AlertCircle className="size-3" aria-hidden="true" />
+              ) : (
+                <CalendarClock className="size-3" aria-hidden="true" />
+              )}
               {task.overdue ? "Overdue · " : "Due "}
               {shortDate(task.dueAt)}
             </span>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <Button
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <button
               disabled={busy === task.id}
               onClick={() => void send(task)}
-              size="sm"
               type="button"
-              variant="outline"
+              className="dash-glass-btn-orange inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-[12px] font-semibold disabled:opacity-50"
             >
-              <MessageCircle aria-hidden="true" />
+              <MessageCircle className="size-3.5" aria-hidden="true" />
               Send from my WhatsApp
-            </Button>
+            </button>
 
-            <Button
+            <button
               disabled={busy === task.id}
               onClick={() => void done(task)}
-              size="sm"
               type="button"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-b from-[#4a7cde] to-[#3662c2] px-3.5 text-[12px] font-semibold text-white shadow-xs transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95 disabled:opacity-50"
             >
               {busy === task.id ? (
-                <Loader2 className="animate-spin" aria-hidden="true" />
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Check aria-hidden="true" />
+                <Check className="size-3.5" aria-hidden="true" />
               )}
               Done
-            </Button>
+            </button>
 
-            <Button
+            <button
               disabled={busy === task.id}
               onClick={() => void tomorrow(task)}
-              size="sm"
               type="button"
-              variant="ghost"
+              className="dash-glass-btn inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-medium text-slate-700 disabled:opacity-50"
             >
-              <CalendarClock aria-hidden="true" />
+              <CalendarClock className="size-3.5" aria-hidden="true" />
               Tomorrow
-            </Button>
+            </button>
           </div>
         </li>
       ))}
