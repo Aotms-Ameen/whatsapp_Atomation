@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Loader2, Lock, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/components/workspace/access-provider";
 import { EmptyState } from "@/components/workspace/empty-state";
 import { CrmRequestError, CrmSignInNeeded, crmRequest } from "@/lib/crm/client";
 
@@ -21,12 +22,15 @@ interface ListData {
  * that can be added. The leads they bring in become campaigns in Blasting.
  */
 export function IntegrationsView() {
+  const { crmLinked, role, failed } = useAccess();
+  const ready = role !== null || failed;
   const [data, setData] = React.useState<ListData | null>(null);
   const [blocked, setBlocked] = React.useState<"sign-in" | "forbidden" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
 
   React.useEffect(() => {
+    if (!ready || !crmLinked) return;
     let active = true;
     crmRequest<Partial<ListData>>("/integrations").then(
       (r) => active && setData({ active: r.active ?? [], pending: r.pending ?? [], available: r.available ?? [] }),
@@ -40,7 +44,17 @@ export function IntegrationsView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [ready, crmLinked]);
+
+  if (ready && !crmLinked) {
+    return (
+      <EmptyState
+        description="This screen is only available for authorised AOTMS CRM accounts."
+        icon={Lock}
+        title="Integrations unavailable"
+      />
+    );
+  }
 
   if (blocked) {
     return (

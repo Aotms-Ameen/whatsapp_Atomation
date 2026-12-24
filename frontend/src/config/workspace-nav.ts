@@ -107,13 +107,6 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         module: "crm",
       },
       {
-        title: "Integrations",
-        href: "/workspace/integrations",
-        description: "CRM lead sources: Google Sheets, Facebook, JustDial and 99acres",
-        icon: PlugZap,
-        module: "crm",
-      },
-      {
         title: "QR codes",
         href: "/workspace/qr-codes",
         description: "Codes and short links that open a chat",
@@ -153,6 +146,13 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         href: "/workspace/aotms/contacts",
         description: "AOTMS campaign contacts and saved directory",
         icon: Contact,
+        crmOnly: true,
+      },
+      {
+        title: "Integrations",
+        href: "/workspace/integrations",
+        description: "CRM lead sources: Google Sheets, Facebook, JustDial and 99acres",
+        icon: PlugZap,
         crmOnly: true,
       },
     ],

@@ -157,12 +157,23 @@ export class WorkspacesService {
   /** AOTMS's own workspace, where the CRM screens open. Unset elsewhere. */
   private readonly aotmsWorkspaceId?: string;
 
+  /** Emails allowed to see AOTMS CRM & CRM Integrations screens. */
+  private readonly crmAllowedEmails: Set<string>;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UsersService,
     @Optional() config?: ConfigService,
   ) {
     this.aotmsWorkspaceId = config?.get<string>("AOTMS_WORKSPACE_ID") || undefined;
+    const rawAllowed = config?.get<string>("CRM_ALLOWED_EMAILS");
+    const source = rawAllowed && rawAllowed.trim().length > 0 ? rawAllowed : "ameen@aotms.in";
+    this.crmAllowedEmails = new Set(
+      source
+        .split(",")
+        .map((entry) => entry.trim().toLowerCase())
+        .filter(Boolean),
+    );
   }
 
   /**
@@ -337,18 +348,30 @@ export class WorkspacesService {
   async access(claims: AuthClaims): Promise<AccessView> {
     const { workspaceId, userId, role } = await this.primaryFor(claims);
 
-    const [modules, membership] = await Promise.all([
+    const [modules, membership, userRecord] = await Promise.all([
       this.modulesFor(workspaceId, role),
       this.prisma.workspaceMember.findFirst({
         where: { workspaceId, userId },
         select: { personalWhatsApp: true },
       }),
+      claims.email
+        ? Promise.resolve(null)
+        : this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true },
+          }),
     ]);
+
+    const callerEmail = (claims.email ?? userRecord?.email ?? "").trim().toLowerCase();
+    const crmAllowed = this.crmAllowedEmails.has(callerEmail);
 
     return {
       role,
       directoryOwner: await this.isDirectoryOwner({ workspaceId, userId, role }),
-      crmLinked: this.aotmsWorkspaceId !== undefined && workspaceId === this.aotmsWorkspaceId,
+      crmLinked:
+        crmAllowed &&
+        this.aotmsWorkspaceId !== undefined &&
+        workspaceId === this.aotmsWorkspaceId,
       modules,
       hasPersonalWhatsApp: Boolean(membership?.personalWhatsApp?.trim()),
     };

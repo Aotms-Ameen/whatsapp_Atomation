@@ -151,6 +151,17 @@ export const envSchema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
   /**
+   * Comma-separated list of emails allowed to access AOTMS CRM screens,
+   * CRM Integrations, and CRM staff sign-in. Defaults strictly to
+   * `ameen@aotms.in` so no other user or customer sees CRM modules.
+   */
+  CRM_ALLOWED_EMAILS: z
+    .string()
+    .optional()
+    .transform((value) =>
+      value && value.trim().length > 0 ? value : "ameen@aotms.in",
+    ),
+  /**
    * Private Supabase Storage bucket for inbox attachments. Created on the
    * first upload; left as the default so a deployment needs no new setting.
    */

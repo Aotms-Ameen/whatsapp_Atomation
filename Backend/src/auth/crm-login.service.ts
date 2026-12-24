@@ -21,6 +21,16 @@ const TIMEOUT_MS = 8_000;
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim().toLowerCase() : "");
 
+function parseAllowedEmails(raw?: string): Set<string> {
+  const source = raw && raw.trim().length > 0 ? raw : "ameen@aotms.in";
+  return new Set(
+    source
+      .split(",")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
 /**
  * Turns a CRM session into a session on this platform, for AOTMS's own staff.
  *
@@ -45,6 +55,7 @@ export class CrmLoginService {
   private readonly supabaseUrl: string;
   private readonly secretKey?: string;
   private readonly workspaceId?: string;
+  private readonly allowedEmails: Set<string>;
 
   constructor(
     config: ConfigService,
@@ -55,6 +66,7 @@ export class CrmLoginService {
     this.secretKey =
       config.get<string>("SUPABASE_SECRET_KEY") ?? config.get<string>("SUPABASE_SERVICE_ROLE_KEY");
     this.workspaceId = config.get<string>("AOTMS_WORKSPACE_ID");
+    this.allowedEmails = parseAllowedEmails(config.get<string>("CRM_ALLOWED_EMAILS"));
   }
 
   async exchange(crmToken: string): Promise<CrmExchangeResult> {
@@ -70,6 +82,12 @@ export class CrmLoginService {
           : verdict.reason === "no-access"
             ? "WhatsApp is not part of your access. Ask your admin if you need it."
             : "Your CRM account cannot sign in right now. Ask your admin to check it.",
+      );
+    }
+
+    if (!this.allowedEmails.has(verdict.email.trim().toLowerCase())) {
+      throw new ForbiddenException(
+        "CRM access on this platform is restricted to authorised AOTMS accounts. Sign in with your business email and password instead.",
       );
     }
 
