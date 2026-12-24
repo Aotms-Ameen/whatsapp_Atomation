@@ -307,7 +307,7 @@ export default function InboxTab() {
   // Three buckets, one thread each: blasted contacts (All), threads the team has
   // answered (Replies) and unanswered customer messages (Pending).
   const TABS = [
-    { key: 'all', label: 'All' },
+    { key: 'all', label: 'Blasted' },
     { key: 'replies', label: 'Replies' },
     { key: 'pending', label: 'Pending' },
   ];
@@ -798,6 +798,10 @@ export default function InboxTab() {
     >
       {/* ── Left Sidebar: Leads List ────────────────────────────────────────── */}
       <div className={cn("w-full md:w-80 shrink-0 border-r border-slate-200 bg-white flex-col h-full", selectedId ? "hidden md:flex" : "flex")}>
+        <p className="px-3 py-2 text-[11px] leading-snug text-slate-500 border-b border-slate-200">
+          Demo and team chats. Demo questions get an automatic reply; anything in Pending needs you.
+          New customers are in Customer Inbox.
+        </p>
         {/* Tabs */}
         <div className="flex border-b border-slate-200 bg-slate-50/50">
           {TABS.map((t) => {

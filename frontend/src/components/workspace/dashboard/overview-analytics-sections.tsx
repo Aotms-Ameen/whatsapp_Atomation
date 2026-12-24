@@ -1067,7 +1067,7 @@ function UrgentFollowUpsCard({
             className="dash-glass-btn inline-flex h-8.5 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:text-[#3b69c7]"
           >
             <Inbox className="size-3.5" />
-            Open WhatsApp Inbox
+            Open Inbox
           </Link>
         </div>
       )}

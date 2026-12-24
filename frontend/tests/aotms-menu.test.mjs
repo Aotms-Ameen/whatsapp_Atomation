@@ -27,3 +27,13 @@ test("a customer can always get back or reach a person", () => {
     assert.ok(c.buttons.some((b) => b.action.kind === "card" && b.action.cardId === flow.rootCardId), c.name);
   }
 });
+
+test("two inboxes: AOTMS sees who each is for, a client sees only Inbox", async () => {
+  const source = await (await import("node:fs/promises")).readFile(
+    new URL("../src/config/workspace-nav.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /title: "Inbox",\s+href: "\/workspace\/inbox",[\s\S]{0,120}crmTitle: "Customer Inbox"/);
+  assert.match(source, /title: "Demo & Team Inbox",\s+href: "\/workspace\/aotms\/inbox"/);
+  assert.match(source, /\(crmLinked && item\.crmTitle\) \|\| item\.title/);
+});
