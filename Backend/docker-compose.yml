@@ -1,20 +1,58 @@
+x-backend-common: &backend-common
+  image: aotms-whatsapp-backend:latest
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    NODE_ENV: production
+    APP_PORT: 4000
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:4000/api/health"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 25s
+
 services:
-  whatsapp-backend:
+  whatsapp-backend-1:
+    <<: *backend-common
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: aotms-whatsapp-backend
+    container_name: aotms-whatsapp-backend-1
+
+  whatsapp-backend-2:
+    <<: *backend-common
+    container_name: aotms-whatsapp-backend-2
+    depends_on:
+      - whatsapp-backend-1
+
+  whatsapp-backend-3:
+    <<: *backend-common
+    container_name: aotms-whatsapp-backend-3
+    depends_on:
+      - whatsapp-backend-1
+
+  whatsapp-backend-4:
+    <<: *backend-common
+    container_name: aotms-whatsapp-backend-4
+    depends_on:
+      - whatsapp-backend-1
+
+  whatsapp-lb:
+    image: nginx:alpine
+    container_name: aotms-whatsapp-lb
     restart: unless-stopped
     ports:
-      - "4000:4000"
-    env_file:
-      - .env
-    environment:
-      NODE_ENV: production
-      APP_PORT: 4000
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4000/api/health"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 25s
+      - "4000:80"
+    volumes:
+      - ./nginx.lb.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      whatsapp-backend-1:
+        condition: service_healthy
+      whatsapp-backend-2:
+        condition: service_healthy
+      whatsapp-backend-3:
+        condition: service_healthy
+      whatsapp-backend-4:
+        condition: service_healthy

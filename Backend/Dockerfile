@@ -12,7 +12,7 @@ COPY prisma ./prisma/
 
 RUN npm ci
 
-COPY tsconfig.json nest-cli.json ./
+COPY tsconfig*.json nest-cli.json ./
 COPY src ./src/
 
 RUN npx prisma generate && npm run build
