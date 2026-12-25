@@ -1,4 +1,4 @@
-name: Deploy Backend to VPS
+name: Backend CI/CD (Coolify)
 
 on:
   push:
@@ -7,15 +7,20 @@ on:
     paths:
       - "Backend/**"
       - ".github/workflows/deploy-backend.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "Backend/**"
   workflow_dispatch:
 
 concurrency:
-  group: deploy-backend-production
-  cancel-in-progress: false
+  group: backend-ci-cd-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  typecheck-and-deploy:
-    name: Typecheck & Deploy 4-Replica Backend
+  typecheck-and-trigger-coolify:
+    name: Typecheck & Trigger Coolify Deploy
     runs-on: ubuntu-latest
 
     steps:
@@ -36,62 +41,16 @@ jobs:
           npx prisma generate
           npm run typecheck
 
-      - name: Package Backend source (preserving VPS .env)
-        run: |
-          tar \
-            --exclude=node_modules \
-            --exclude=dist \
-            --exclude=.test-dist \
-            --exclude=.git \
-            --exclude=.env \
-            --exclude=".env.*" \
-            -C Backend \
-            -czf /tmp/backend-release.tar.gz .
-
-      - name: Configure SSH key for VPS
+      - name: Trigger Coolify Deployment (optional webhook)
+        if: github.event_name != 'pull_request' && secrets.COOLIFY_WEBHOOK_URL != ''
         env:
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_HOST: ${{ secrets.VPS_HOST }}
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
-
-      - name: Upload & Rollout 4-Replica Docker Stack on VPS
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER || 'root' }}
-        run: |
-          scp -i ~/.ssh/deploy_key /tmp/backend-release.tar.gz "${VPS_USER}@${VPS_HOST}:/tmp/backend-release.tar.gz"
-
-          ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" '
-            set -euo pipefail
-            DEPLOY_DIR="/opt/whatsapp-automation/Backend"
-            mkdir -p "$DEPLOY_DIR"
-
-            # Extract new release while preserving production .env
-            tar -xzf /tmp/backend-release.tar.gz -C "$DEPLOY_DIR"
-            rm -f /tmp/backend-release.tar.gz
-
-            cd "$DEPLOY_DIR"
-            # Build updated image once, then roll out all 4 replicas + Nginx LB
-            docker compose build whatsapp-backend-1
-            docker compose up -d --no-build --force-recreate
-
-            # Wait for load balancer + health endpoint
-            for i in $(seq 1 15); do
-              if curl -fsS http://127.0.0.1:4000/api/health; then
-                echo ""
-                echo "Backend deployment verified healthy!"
-                docker compose ps
-                exit 0
-              fi
-              sleep 3
-            done
-
-            echo "Health check failed after deploy!"
-            docker compose logs --tail=40
-            exit 1
-          '
+          if [ -n "$COOLIFY_API_TOKEN" ]; then
+            curl -fsS -X GET "$COOLIFY_WEBHOOK_URL" -H "Authorization: Bearer $COOLIFY_API_TOKEN"
+          else
+            curl -fsS -X GET "$COOLIFY_WEBHOOK_URL"
+          fi
+          echo ""
+          echo "Coolify deployment triggered successfully!"
