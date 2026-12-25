@@ -67,7 +67,9 @@ async function bootstrap(): Promise<void> {
     config.get<number>("PORT"),
   );
 
-  await app.listen(port, "0.0.0.0");
+  // Dual-stack bind (IPv6 + IPv4) so Docker/Nginx internal IPv6 upstreams connect
+  // on the first try without falling back from IPv6 to IPv4.
+  await app.listen(port);
 
   Logger.log(`API ready on port ${port} (prefix /api)`, "Bootstrap");
 }
