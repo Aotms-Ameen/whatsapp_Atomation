@@ -79,6 +79,17 @@ export const envSchema = z.object({
     .url()
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  /**
+   * Optional secondary webhook URL (e.g. AOTMS CRM) that receives an exact
+   * copy of every raw Meta webhook delivery and its `X-Hub-Signature-256`
+   * header in the background, so one Tech Provider Meta App can serve both
+   * platforms without losing deliveries on either side.
+   */
+  WHATSAPP_WEBHOOK_FORWARD_URL: z
+    .string()
+    .url()
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   /** Test seam: point this at a local Graph stub to prove the success path. */
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
   /**

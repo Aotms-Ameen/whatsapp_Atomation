@@ -108,6 +108,44 @@ export class WhatsAppWebhookService {
   ) {}
 
   /**
+   * Forwards the unmodified Meta webhook body and `X-Hub-Signature-256` header
+   * to an optional secondary endpoint (`WHATSAPP_WEBHOOK_FORWARD_URL`). Never
+   * throws and never blocks the local inbox pipeline.
+   */
+  private async forwardDelivery(
+    raw: Buffer,
+    signature: string | undefined,
+  ): Promise<void> {
+    const target = this.config.get<string>("WHATSAPP_WEBHOOK_FORWARD_URL");
+    if (!target) return;
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (signature) {
+      headers["X-Hub-Signature-256"] = signature;
+    }
+
+    try {
+      const response = await fetch(target, {
+        method: "POST",
+        headers,
+        body: new Uint8Array(raw),
+        signal: AbortSignal.timeout(6_000),
+      });
+
+      if (!response.ok) {
+        this.logger.warn(
+          `Webhook forward to ${target} answered HTTP ${response.status}.`,
+        );
+      }
+    } catch (caught: unknown) {
+      const reason = caught instanceof Error ? caught.message : String(caught);
+      this.logger.warn(`Webhook forward to ${target} failed: ${reason}`);
+    }
+  }
+
+  /**
    * Meta's console sends exactly one GET: mode=subscribe, our token, and a
    * challenge to echo verbatim. The challenge is proof we own the endpoint, so
    * it is returned only after the token matches a stored workspace.
@@ -195,6 +233,11 @@ export class WhatsAppWebhookService {
       this.logger.warn("Webhook delivery had no body; ignored.");
       return;
     }
+
+    // Mirror the exact raw bytes + Meta signature to the secondary endpoint
+    // (e.g. AOTMS CRM) before local account lookup, so numbers that live only
+    // in the CRM still receive every webhook untouched.
+    void this.forwardDelivery(raw, signature);
 
     const payload = parseJson(raw);
     if (payload === null) {
