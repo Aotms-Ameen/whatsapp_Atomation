@@ -737,6 +737,11 @@ export class WhatsAppService {
       qualityRating: phone.quality_rating ?? null,
       businessName: business.name ?? null,
       status: "VERIFIED",
+      // Credentials saved from the form are a manual connection from here on,
+      // even when the row was first created through Meta's signup dialog. The
+      // detail panel reads this to decide whose webhook secret and verify token
+      // apply, and the next reconnect opens the credentials form directly.
+      source: "MANUAL",
       lastVerifiedAt: verifiedAt,
       lastCheckAt: verifiedAt,
       failureReason: null,

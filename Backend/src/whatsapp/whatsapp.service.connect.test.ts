@@ -23,12 +23,12 @@ const input = {
   businessAccountId: "102290129340398",
 } as ConnectWhatsAppDto;
 
-function service() {
+function service(previous: Record<string, unknown> | null = null) {
   const upserts: Record<string, unknown>[] = [];
 
   const prisma = {
     whatsAppAccount: {
-      findUnique: async () => null,
+      findUnique: async () => previous,
       count: async () => 0,
       findFirst: async () => null,
       upsert: async (args: Record<string, unknown>) => {
@@ -111,4 +111,29 @@ test("a new manual number is written with the channel identity row it hangs off"
   });
   assert.deepEqual(create.user, { connect: { id: "user-1" } });
   assert.deepEqual(create.workspace, { connect: { id: "ws-1" } });
+});
+
+test("a manual reconnect marks a signup-created number as a manual connection", async () => {
+  const previous = {
+    workspaceId: "ws-1",
+    appId: "2169660783840617",
+    // Disconnect erased the old credentials, so this is a fresh start.
+    verifyTokenCipher: null,
+    status: "DISCONNECTED",
+  };
+  const { service: whatsapp, upserts } = service(previous);
+
+  const result = await whatsapp.connect(claims, input);
+
+  assert.equal(result.ok, true);
+  const update = upserts[0].update as Record<string, unknown>;
+
+  // Reconnecting through the form is a manual connection from here on, even
+  // though the row began life through Meta's signup dialog: the verify token is
+  // shown, the app secret is the one just pasted, and the next reconnect opens
+  // the credentials form instead of the Facebook popup.
+  assert.equal(update.source, "MANUAL");
+  assert.equal(update.status, "VERIFIED");
+  assert.equal(update.disconnectedAt, null);
+  assert.match(String(update.verifyTokenCipher), /^sealed:wa_[0-9a-f]{32}$/);
 });

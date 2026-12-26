@@ -408,6 +408,40 @@ export function WhatsAppConnection() {
                 onConnected={handleDetailConnected}
                 targetAccountId={account.id}
               />
+              <Collapsible className="rounded-xl border border-border bg-card">
+                <CollapsibleTrigger className="group flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left sm:px-5">
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-foreground">
+                      Reconnect with Meta app credentials instead
+                    </span>
+                    <span className="mt-0.5 block text-[12px] leading-relaxed text-muted-foreground">
+                      No Facebook sign-in. Paste a token and app secret for this
+                      same number; its inbox and history stay as they are.
+                    </span>
+                  </span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="border-t border-border p-4 sm:p-5">
+                    {publicAccount ? (
+                      <ReconnectWithCredentials
+                        account={publicAccount}
+                        onCancel={() => setDetailView("auto")}
+                        onConnected={handleDetailConnected}
+                        onVerdict={setDetailVerdict}
+                        verdict={detailVerdict}
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        Loading this number&apos;s connection…
+                      </p>
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
               <Button
                 onClick={() => setDetailView("auto")}
                 size="sm"
@@ -437,21 +471,13 @@ export function WhatsAppConnection() {
               your own Meta app credentials below.
             </p>
           ) : null}
-          <ConnectForm
-            existing
-            initialValues={{
-              phoneNumberId: publicAccount.phoneNumberId,
-              businessAccountId: publicAccount.businessAccountId,
-              graphVersion: publicAccount.graphVersion,
-              appId: publicAccount.appId ?? "",
-            }}
-            key={`reconnect-${account.id}`}
+          <ReconnectWithCredentials
+            account={publicAccount}
             onCancel={() => setDetailView("auto")}
             onConnected={handleDetailConnected}
             onVerdict={setDetailVerdict}
-            reconnect
+            verdict={detailVerdict}
           />
-          {detailVerdict ? <VerdictBox verdict={detailVerdict} /> : null}
         </div>
       );
     }
@@ -822,6 +848,45 @@ function CredentialsPanel({
           ))}
         </ol>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Pasted credentials for one existing number. Shared by the reconnect view for
+ * manual rows and the expandable alternative on signup-created rows, so a
+ * number whose Facebook popup is unwanted can still be reconnected by hand.
+ */
+function ReconnectWithCredentials({
+  account,
+  verdict,
+  onCancel,
+  onConnected,
+  onVerdict,
+}: {
+  account: WhatsAppAccount;
+  verdict: Verdict | null;
+  onCancel: () => void;
+  onConnected: (account: WhatsAppAccount) => void;
+  onVerdict: (verdict: Verdict) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <ConnectForm
+        existing
+        initialValues={{
+          phoneNumberId: account.phoneNumberId,
+          businessAccountId: account.businessAccountId,
+          graphVersion: account.graphVersion,
+          appId: account.appId ?? "",
+        }}
+        key={`reconnect-${account.id}`}
+        onCancel={onCancel}
+        onConnected={onConnected}
+        onVerdict={onVerdict}
+        reconnect
+      />
+      {verdict ? <VerdictBox verdict={verdict} /> : null}
     </div>
   );
 }
