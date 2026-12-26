@@ -11,11 +11,13 @@ import { cn } from "@/lib/utils"; // Assuming you have a `cn` utility from shadc
  * @property {string} name - The name of the integration (e.g., "Notion").
  * @property {string} description - A brief description of the integration.
  * @property {string} iconSrc - The URL for the integration's icon.
+ * @property {string} [href] - Optional destination opened when the item is clicked.
  */
 export interface Integration {
   name: string;
   description: string;
   iconSrc: string;
+  href?: string;
 }
 
 /**
@@ -132,30 +134,50 @@ export const IntegrationShowcase = React.forwardRef<
             animate="visible" // Can be changed to whileInView for scroll-triggered animation
             viewport={{ once: true, amount: 0.2 }}
           >
-            {integrations.map((item) => (
-              <motion.div
-                key={item.name}
-                variants={itemVariants}
-                className="flex items-start space-x-4"
-              >
-                <div className="flex-shrink-0">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.iconSrc}
-                    alt={`${item.name} logo`}
-                    className="h-8 w-8 object-contain"
-                  />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {item.name}
-                  </h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {item.description}
-                  </p>
-                </div>
-              </motion.div>
-            ))}
+            {integrations.map((item) => {
+              const content = (
+                <>
+                  <div className="flex-shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.iconSrc}
+                      alt={`${item.name} logo`}
+                      className="h-8 w-8 object-contain"
+                    />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {item.name}
+                    </h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {item.description}
+                    </p>
+                  </div>
+                </>
+              );
+              const external = /^https?:\/\//.test(item.href ?? "");
+
+              return item.href ? (
+                <motion.a
+                  key={item.name}
+                  variants={itemVariants}
+                  className="flex items-start space-x-4"
+                  href={item.href}
+                  target={external ? "_blank" : undefined}
+                  rel={external ? "noopener noreferrer" : undefined}
+                >
+                  {content}
+                </motion.a>
+              ) : (
+                <motion.div
+                  key={item.name}
+                  variants={itemVariants}
+                  className="flex items-start space-x-4"
+                >
+                  {content}
+                </motion.div>
+              );
+            })}
           </motion.div>
         </div>
       </section>
