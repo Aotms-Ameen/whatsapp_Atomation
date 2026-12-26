@@ -38,7 +38,7 @@ const Faq = dynamic(() =>
 
 const brandName = site.name.trim() || "AOTMS";
 const description =
-  "Managed WhatsApp automation for growing businesses. Starter, Growth or Business, modules included, with the Meta app and number set up for you on site.";
+  "Managed WhatsApp automation for growing businesses. One plan priced per user, everything included, with the Meta app and number set up for you on site.";
 
 export const metadata: Metadata = {
   title: "WhatsApp automation, live in a day",

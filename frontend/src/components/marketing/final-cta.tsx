@@ -36,7 +36,7 @@ export function FinalCta() {
             </CtaLink>
           </div>
           <p className="caption-2 mt-4 text-foreground/70">
-            Billed monthly. No annual lock in unless you choose it.
+            From ₹799 per user per month + GST when paid for 1 year.
           </p>
         </Reveal>
       </div>

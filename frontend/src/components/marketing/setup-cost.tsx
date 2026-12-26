@@ -17,12 +17,12 @@ export function SetupCost() {
         <Reveal>
           <p className="caption-3 text-brand">Setup</p>
           <h2 className="heading-2 mt-4 max-w-[680px]">
-            One setup fee. Then the plan you pick.
+            One small setup fee. Free on 1 year.
           </h2>
           <p className="title-2 mt-6 max-w-[680px] text-muted-foreground">
             ₹{setup.fee} is charged once, when we set your workspace up on site.
             The Meta app, the number, the payment method and your first
-            templates are part of it.
+            templates are part of it. Pay for 1 year and setup is free.
           </p>
         </Reveal>
 
@@ -50,7 +50,11 @@ export function SetupCost() {
               <dl className="mt-8 flex flex-col gap-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="body-5 text-muted-foreground">Applies to</dt>
-                  <dd className="body-5 text-right">Every workspace</dd>
+                  <dd className="body-5 text-right">3 and 6 month plans</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-4">
+                  <dt className="body-5 text-muted-foreground">1 year plan</dt>
+                  <dd className="body-5 text-right">Free</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-4">
                   <dt className="body-5 text-muted-foreground">

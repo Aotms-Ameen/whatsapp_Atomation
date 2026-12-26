@@ -41,7 +41,7 @@ export function Hero() {
 
           <p className="title-1 mt-6 max-w-[600px] leading-8 text-muted-foreground">
             Campaigns, a shared inbox, chatbots and analytics on one workspace.
-            Starter, Growth or Business, with the modules inside. We set up the
+            One plan, priced per user, with everything included. We set up the
             Meta app and connect the number with you, on site.
           </p>
 
