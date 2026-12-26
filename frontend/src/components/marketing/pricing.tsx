@@ -1,7 +1,7 @@
 import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
 
 import { CtaLink } from "@/components/marketing/cta-link";
-import { minimumUsers, planFeatures, terms } from "@/config/pricing";
+import { teamUsers, planFeatures, terms } from "@/config/pricing";
 import { setup } from "@/config/setup";
 import { cn } from "@/lib/utils";
 
@@ -24,8 +24,9 @@ export function Pricing() {
           <h2 className="heading-2 mt-4">One plan. Pay less for longer.</h2>
           <p className="body-2 mt-6 text-muted-foreground">
             Manual CRM + WhatsApp, priced per user with everything included.
-            Minimum {minimumUsers} users. WhatsApp&apos;s own message charges
-            are billed by Meta to your account, and never marked up here.
+            Start with 1 user, and pay less per user from {teamUsers} users.
+            WhatsApp&apos;s own message charges are billed by Meta to your account,
+            and never marked up here.
           </p>
         </div>
 
@@ -59,8 +60,12 @@ export function Pricing() {
                 </span>
               </p>
               <p className="caption-5 mt-1 text-muted-foreground">
-                {minimumUsers} users for {term.name}:{" "}
-                {rupees(term.price * minimumUsers * term.months)} + GST
+                {teamUsers} users for {term.name}:{" "}
+                {rupees(term.price * teamUsers * term.months)} + GST
+              </p>
+              <p className="caption-5 mt-1 text-muted-foreground">
+                Only 1 user: {rupees(term.singlePrice)} / month,{" "}
+                {rupees(term.singlePrice * term.months)} + GST for {term.name}
               </p>
               <p className="caption-5 mt-1 text-muted-foreground">
                 {term.freeSetup
