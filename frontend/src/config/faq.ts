@@ -31,7 +31,7 @@ export const faqs = [
   {
     question: "How is billing handled?",
     answer:
-      "There is one plan, priced per user per month with a minimum of 3 users: ₹999 when paid for 3 months, ₹899 for 6 months and ₹799 for 1 year, plus 18% GST. Each term is paid in advance. The one time setup fee of ₹2,000 plus GST is billed with the first invoice and is free when you pay for 1 year. Meta's message charges are separate and paid by you to Meta, not to us.",
+      "There is one plan, priced per user per month. For 2 or more users it is ₹999 when paid for 3 months, ₹899 for 6 months and ₹799 for 1 year. For only 1 user it is ₹1,299, ₹1,169 and ₹1,039. 18% GST is extra. Each term is paid in advance. The one time setup fee of ₹2,000 plus GST is billed with the first invoice and is free when you pay for 1 year. Meta's message charges are separate and paid by you to Meta, not to us.",
   },
   {
     question: "Can I connect more than one WhatsApp number?",
@@ -46,6 +46,6 @@ export const faqs = [
   {
     question: "How many people can use the workspace?",
     answer:
-      "As many as you need. The plan is priced per user, with a minimum of 3 users, and roles decide what each person can change.",
+      "As many as you need. The plan is priced per user, starting from 1 user, and roles decide what each person can change.",
   },
 ];

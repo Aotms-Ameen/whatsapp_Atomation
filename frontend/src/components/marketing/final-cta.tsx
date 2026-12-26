@@ -36,7 +36,8 @@ export function FinalCta() {
             </CtaLink>
           </div>
           <p className="caption-2 mt-4 text-foreground/70">
-            From ₹799 per user per month + GST when paid for 1 year.
+            From ₹799 per user per month + GST for 2 or more users, paid for 1
+            year.
           </p>
         </Reveal>
       </div>
