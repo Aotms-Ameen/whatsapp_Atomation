@@ -1,7 +1,8 @@
 /**
  * The one-time setup fee.
  *
- * Charged once, when the workspace is set up, and never again on renewal — so
+ * Charged once, when the workspace is set up, and never again on renewal, and
+ * waived when the plan is paid for 1 year — so
  * it is deliberately kept out of `pricing.ts`, where every number recurs.
  * A future Razorpay line item should read `fee` from here rather than repeat
  * the literal.
@@ -10,7 +11,7 @@
  * page can print it without a formatter.
  */
 export const setup = {
-  fee: "14,999",
+  fee: "2,000",
   gstPercent: 18,
   includes: [
     {
@@ -36,7 +37,7 @@ export const setup = {
     {
       title: "Workspace, modules and team",
       detail:
-        "Team invites, roles and the modules in your plan are configured before handover.",
+        "Team invites, roles and the modules in the plan are configured before handover.",
     },
   ],
 } as const;

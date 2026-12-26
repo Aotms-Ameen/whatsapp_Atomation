@@ -4,7 +4,7 @@ const STEPS = [
   {
     title: "Pick your plan",
     detail:
-      "Starter, Growth or Business, with the modules built in. The first month and the one time setup fee are charged together.",
+      "One plan, paid for 3 months, 6 months or 1 year. The one time setup fee is charged with the first payment, and is free on 1 year.",
   },
   {
     title: "We set it up with you",

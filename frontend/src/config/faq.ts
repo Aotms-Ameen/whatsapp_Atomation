@@ -31,12 +31,12 @@ export const faqs = [
   {
     question: "How is billing handled?",
     answer:
-      "Starter, Growth and Business are billed in INR and exclude 18% GST, monthly by default. Annual billing takes 10% off the plan price and is charged once a year. The one time setup fee is billed once, with the first invoice. Plans do not limit you to one WhatsApp number: a workspace can connect several numbers on any plan, within a per-workspace connection cap. Meta's message charges are separate and paid by you to Meta, not to us.",
+      "There is one plan, priced per user per month with a minimum of 3 users: ₹999 when paid for 3 months, ₹899 for 6 months and ₹799 for 1 year, plus 18% GST. Each term is paid in advance. The one time setup fee of ₹2,000 plus GST is billed with the first invoice and is free when you pay for 1 year. Meta's message charges are separate and paid by you to Meta, not to us.",
   },
   {
     question: "Can I connect more than one WhatsApp number?",
     answer:
-      "Yes. A workspace can connect several WhatsApp numbers on any plan, and each number is a separate inbox with its own credentials and conversation history. Conversations stay with the number that received them, templates follow the WhatsApp Business account that owns them, and you can switch between numbers in the inbox. Connections are capped per workspace; talk to us if you need a higher allowance.",
+      "Yes. A workspace can connect several WhatsApp numbers, and each number is a separate inbox with its own credentials and conversation history. Conversations stay with the number that received them, templates follow the WhatsApp Business account that owns them, and you can switch between numbers in the inbox. Connections are capped per workspace; talk to us if you need a higher allowance.",
   },
   {
     question: "What happens when my plan ends?",
@@ -46,6 +46,6 @@ export const faqs = [
   {
     question: "How many people can use the workspace?",
     answer:
-      "Agents are not a priced limit: every plan covers the whole team, and roles decide what each person can change.",
+      "As many as you need. The plan is priced per user, with a minimum of 3 users, and roles decide what each person can change.",
   },
 ];

@@ -1,132 +1,58 @@
-import type { PricingPlan } from "@/components/marketing/pricing";
-
 /**
- * Three plans, and the modules are unlocked *inside* them rather than priced
- * separately. Every plan runs the same workspace (inbox, contacts, team,
- * WhatsApp connection); what changes is which modules a client can open.
+ * WhatsApp is sold as one plan, Manual CRM + WhatsApp, priced per user. The
+ * three cards are the same plan paid for 3 months, 6 months or 1 year.
  *
- * Plans do not cap the number of WhatsApp numbers: one workspace may connect
- * several numbers on any plan, each with its own inbox. A configurable
- * server-side cap (`WHATSAPP_MAX_NUMBERS_PER_WORKSPACE`) is a safety net rather
- * than a per-plan allowance until real per-plan limits are agreed. The cards
- * and FAQ say so rather than claiming one number per plan.
+ * These prices must match the "Standard" plan on crm.aotms.com. Every price on
+ * this site reads from this file and `setup.ts`.
  *
- * Meta's own message charges are deliberately absent. Meta bills those to the
- * client's WhatsApp Business account on the client's own card, so no number
- * here is a resale of Meta's rate.
- *
- * Price fields are display strings that already carry their thousands
- * separator:
- *   - `price`       the monthly price
- *   - `yearlyPrice` the monthly equivalent when billed annually (10% off)
- *   - `yearlyTotal` the amount charged once a year, always `yearlyPrice` × 12
- *   - `yearlySaving` what the year costs less than twelve monthly payments
- * The card prints the monthly figure first and the yearly amount on the line
- * below it, so all four have to agree. Every price on the site reads from this
- * file, so changing a number here changes the landing page, the pricing page
- * and the setup section together.
+ * Meta's own message charges are deliberately absent: Meta bills those to the
+ * client's WhatsApp Business account, with no margin added here.
  */
-export const annualDiscountPercent = 10;
+export const minimumUsers = 3;
 
-/** The module catalogue, in the order the cards list it. */
-const ALL_MODULES = [
-  "Campaigns",
-  "Chatbot flows",
-  "Automation rules",
-  "AI agent",
-  "Analytics",
-  "REST API and webhooks",
-] as const;
+export interface PricingTerm {
+  name: string;
+  /** Price for one user for one month, in rupees, before GST. */
+  price: number;
+  months: number;
+  discountPercent: number;
+  freeSetup: boolean;
+  isPopular: boolean;
+}
 
-type ModuleName = (typeof ALL_MODULES)[number];
-
-/**
- * Every plan lists the full catalogue so the three cards line up and a client
- * can see what the next tier adds; `included` decides the check or the dash.
- */
-const moduleAccess = (...included: ModuleName[]) =>
-  ALL_MODULES.map((name) => ({ name, included: included.includes(name) }));
-
-export const plans: PricingPlan[] = [
+export const terms: PricingTerm[] = [
   {
-    name: "Starter",
-    price: "1499",
-    yearlyPrice: "1349",
-    yearlyTotal: "16188",
-    yearlySaving: "1800",
-    period: "month",
-    description: "WhatsApp automation, run properly from day one.",
-    features: [
-      "WhatsApp connection included",
-      "Login to One CRM",
-      "350 Conversations per month",
-      "No Templates included",
-      "Email support",
-    ],
-    modules: moduleAccess(),
-    buttonText: "Choose Starter",
-    href: "/contact",
+    name: "3 months",
+    price: 999,
+    months: 3,
+    discountPercent: 0,
+    freeSetup: false,
     isPopular: false,
   },
   {
-    name: "Growth",
-    price: "3999",
-    yearlyPrice: "3599",
-    yearlyTotal: "43188",
-    yearlySaving: "4800",
-    period: "month",
-    description: "For teams sending campaigns and answering a live inbox daily.",
-    features: [
-      "Owner + 7 agents included",
-      "1500 Conversations per month",
-      "2 Templates + 2 Blasting campaigns",
-      "Visual flow builder for WhatsApp journeys (lead capture, follow-ups, COD flows)",
-      "Instagram Automation Also included",
-      "2 accounts Logins included",
-      "2 Reports & Analytics",
-      "24/7 Support",
-    ],
-    modules: moduleAccess(
-      "Campaigns",
-      "Chatbot flows",
-      "Automation rules",
-      "Analytics",
-    ),
-    buttonText: "Choose Growth",
-    href: "/contact",
+    name: "6 months",
+    price: 899,
+    months: 6,
+    discountPercent: 10,
+    freeSetup: false,
+    isPopular: false,
+  },
+  {
+    name: "1 year",
+    price: 799,
+    months: 12,
+    discountPercent: 20,
+    freeSetup: true,
     isPopular: true,
   },
-  {
-    name: "Business",
-    price: "8999",
-    yearlyPrice: "8099",
-    yearlyTotal: "97188",
-    yearlySaving: "10800",
-    period: "month",
-    description: "Every module, plus the controls an operations team asks for.",
-    features: [
-      "Owner + 15 agents included",
-      "3500 Conversations per month",
-      "5 Templates + 2 Blasting campaigns",
-      "Advanced Visual flow builder for WhatsApp journeys (lead capture, follow-ups, COD flows)",
-      "AI-assisted flow builder with intent-based routing",
-      "Al content writer, reply suggestions & flow blueprints",
-      "Advanced CRM workflows + AI lead scoring",
-      "Instagram automation included",
-      "Multiple accounts logins included",
-      "Multiple reports & analytics",
-      "24/7 Support with Team Support included",
-    ],
-    modules: moduleAccess(
-      "Campaigns",
-      "Chatbot flows",
-      "Automation rules",
-      "AI agent",
-      "Analytics",
-      "REST API and webhooks",
-    ),
-    buttonText: "Choose Business",
-    href: "/contact",
-    isPopular: false,
-  },
+];
+
+/** The same in every term, as listed for this plan on crm.aotms.com. */
+export const planFeatures = [
+  "Leads, campaigns, follow-ups and to-dos",
+  "Quotations, GST invoices and fee receipts",
+  "Shared WhatsApp inbox, contacts and templates",
+  "Bulk broadcasts, workflows and chatbot",
+  "Meta Lead forms and Google Sheets sync",
+  "No AOTMS charge per conversation",
 ];
