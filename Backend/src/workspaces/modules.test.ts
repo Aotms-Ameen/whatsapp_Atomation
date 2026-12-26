@@ -26,6 +26,7 @@ test("the defaults are the PRD's division of labour", () => {
     "ai",
     "analytics",
     "crm",
+    "integrations",
     "team",
     "billing",
     "profile",
@@ -37,6 +38,7 @@ test("the defaults are the PRD's division of labour", () => {
     "campaigns",
     "analytics",
     "crm",
+    "integrations",
   ]);
 
   assert.deepEqual([...MODULE_DEFAULTS.AGENT], ["inbox"]);
@@ -89,6 +91,7 @@ test("no rows means the seeded defaults", () => {
     "campaigns",
     "analytics",
     "crm",
+    "integrations",
   ]);
 });
 
@@ -105,7 +108,13 @@ test("a stored row removes a module the default granted", () => {
     { module: "campaigns", enabled: false },
   ]);
 
-  assert.deepEqual(modules, ["inbox", "contacts", "analytics", "crm"]);
+  assert.deepEqual(modules, [
+    "inbox",
+    "contacts",
+    "analytics",
+    "crm",
+    "integrations",
+  ]);
 });
 
 test("rows are laid over the defaults in registry order, not row order", () => {

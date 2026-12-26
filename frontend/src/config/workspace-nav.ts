@@ -113,6 +113,13 @@ export const workspaceNav: WorkspaceNavGroup[] = [
         icon: QrCode,
         module: "qr-codes",
       },
+      {
+        title: "Integrations",
+        href: "/workspace/apps",
+        description: "Connect your favourite tools to your WhatsApp workspace",
+        icon: PlugZap,
+        module: "integrations",
+      },
     ],
   },
   {
