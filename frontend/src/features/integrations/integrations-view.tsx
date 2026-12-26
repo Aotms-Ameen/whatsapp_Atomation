@@ -11,7 +11,7 @@ const INTEGRATIONS: Integration[] = [
     name: "Google Sheets",
     description: "Append contacts, orders and form replies to a sheet.",
     iconSrc: "https://www.google.com/s2/favicons?domain=sheets.google.com&sz=128",
-    href: "https://docs.google.com/spreadsheets/",
+    href: "/workspace/apps/google-sheets",
   },
   {
     name: "Google Calendar",
@@ -194,7 +194,7 @@ export function IntegrationsView() {
     <IntegrationShowcase
       title="Connect your ~favorite~ tools"
       subtitle="Bring the apps your team already uses into your WhatsApp workspace. Sync contacts, automate follow-ups and keep every conversation in one place. Integrate with thousands of tools using Zapier, Make or Pipedream."
-      illustrationSrc="/Hero.png"
+      illustrationSrc="/integrations-illustration.png"
       illustrationAlt="Illustration of connected apps around a WhatsApp workspace"
       integrations={INTEGRATIONS}
     />

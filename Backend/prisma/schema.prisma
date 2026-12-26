@@ -117,6 +117,8 @@ model Workspace {
   crmSettings   CrmSettings?
   /// Templates sent to the team about a customer's question.
   leadAlerts    LeadAlert[]
+  /// Google Sheets linked from the standalone Integrations module.
+  googleSheetConnections GoogleSheetConnection[]
 
   /// The owner's module toggles, one row per role and module. Absent rows fall
   /// back to the defaults in `Backend/src/workspaces/modules.ts`, so a workspace
@@ -1434,4 +1436,29 @@ model NumberMove {
 
   @@index([accountId, movedAt])
   @@map("number_moves")
+}
+
+/// A Google Sheet tab a workspace linked from the standalone Integrations
+/// module. The sheet stays in Google Drive; this row only remembers the link,
+/// the tab and the columns read when the connection was verified.
+model GoogleSheetConnection {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  name        String
+  /// The Drive file id from `docs.google.com/spreadsheets/d/<id>`.
+  sheetId     String   @map("sheet_id")
+  /// The tab's numeric gid from the link, or `""` when the link had none.
+  gid         String   @default("")
+  /// The tab name or A1 range the user typed, or `""` for the first tab.
+  sheetRange  String   @default("") @map("sheet_range")
+  /// Header row read when the sheet was verified, in column order.
+  columns     String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sheetId, gid, sheetRange])
+  @@index([workspaceId, createdAt])
+  @@map("google_sheet_connections")
 }

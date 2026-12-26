@@ -15,6 +15,7 @@ import { CrmModule } from "./crm/crm.module";
 import { HealthModule } from "./health/health.module";
 import { InboxModule } from "./inbox/inbox.module";
 import { InstagramModule } from "./instagram/instagram.module";
+import { IntegrationsModule } from "./integrations/integrations.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { TemplatesModule } from "./templates/templates.module";
 import { WhatsAppModule } from "./whatsapp/whatsapp.module";
@@ -48,6 +49,7 @@ import { WhatsAppModule } from "./whatsapp/whatsapp.module";
     BusinessModule,
     CrmModule,
     InboxModule,
+    IntegrationsModule,
     CampaignsModule,
     ContactsModule,
     TemplatesModule,
