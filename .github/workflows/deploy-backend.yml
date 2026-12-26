@@ -1,4 +1,6 @@
-name: Backend CI/CD (Coolify)
+# Checks the backend only. Coolify deploys by itself on every push to main,
+# through its own GitHub connection (aotms-ameen-coolify).
+name: Backend checks
 
 on:
   push:
@@ -12,15 +14,16 @@ on:
       - main
     paths:
       - "Backend/**"
+      - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
 
 concurrency:
-  group: backend-ci-cd-${{ github.ref }}
+  group: backend-checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  typecheck-and-trigger-coolify:
-    name: Typecheck & Trigger Coolify Deploy
+  typecheck:
+    name: Typecheck backend
     runs-on: ubuntu-latest
 
     steps:
@@ -40,17 +43,3 @@ jobs:
           npm ci
           npx prisma generate
           npm run typecheck
-
-      - name: Trigger Coolify Deployment (optional webhook)
-        if: github.event_name != 'pull_request' && secrets.COOLIFY_WEBHOOK_URL != ''
-        env:
-          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
-          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
-        run: |
-          if [ -n "$COOLIFY_API_TOKEN" ]; then
-            curl -fsS -X GET "$COOLIFY_WEBHOOK_URL" -H "Authorization: Bearer $COOLIFY_API_TOKEN"
-          else
-            curl -fsS -X GET "$COOLIFY_WEBHOOK_URL"
-          fi
-          echo ""
-          echo "Coolify deployment triggered successfully!"
